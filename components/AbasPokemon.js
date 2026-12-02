@@ -131,7 +131,7 @@ export default function AbasPokemon({
 
         {aba === 'golpes' && (
           golpes.length === 0 ? (
-            <p className="text-slate-600">Nenhum golpe por nível registrado (Red/Blue).</p>
+            <p className="text-slate-600">Nenhum golpe por nível registrado (Fire Red).</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
