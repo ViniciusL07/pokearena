@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { sair as sairAction } from '@/app/actions/auth'
 
 const LINKS_PUBLICOS = [
   { href: '/', rotulo: 'Início' },
@@ -88,7 +89,7 @@ export default function Navbar() {
   }, [supabase, pathname]) // recarrega a cada troca de rota (atualiza o dinheiro)
 
   async function sair() {
-    await supabase.auth.signOut()
+    await sairAction()
     setPerfil(null)
     setMenuAberto(false)
     router.push('/')
