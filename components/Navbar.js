@@ -9,6 +9,7 @@ import { sair as sairAction } from '@/app/actions/auth'
 const LINKS_PUBLICOS = [
   { href: '/', rotulo: 'Início' },
   { href: '/pokedex', rotulo: 'Pokédex' },
+  { href: '/buscar', rotulo: 'Buscador' },
 ]
 
 const LINKS_LOGADO = [
