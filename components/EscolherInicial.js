@@ -1,5 +1,6 @@
 'use client'
 
+import { useRouter } from 'next/navigation'
 import Image from 'next/image'
 import { useState } from 'react'
 import EtiquetaTipo from '@/components/EtiquetaTipo'
@@ -16,6 +17,7 @@ function arte(id) {
 }
 
 export default function EscolherInicial({ nivelInicial }) {
+  const router = useRouter()
   const [selecionado, setSelecionado] = useState(null)
   const [erro, setErro] = useState('')
   const [isLoading, setIsLoading] = useState(false)
@@ -25,12 +27,17 @@ export default function EscolherInicial({ nivelInicial }) {
     setErro('')
     setIsLoading(true)
     try {
-      // Em caso de sucesso a action faz redirect para /meus-pokemon.
       const resultado = await escolherInicial(selecionado.id)
-      if (resultado?.erro) setErro(resultado.erro)
+      if (resultado?.erro) {
+        setErro(resultado.erro)
+        setIsLoading(false)
+        return
+      }
+      // Sucesso: o botão continua desabilitado enquanto navega.
+      router.push('/meus-pokemon')
+      router.refresh()
     } catch {
       setErro('Falha de conexão. Tente novamente.')
-    } finally {
       setIsLoading(false)
     }
   }

@@ -5,8 +5,10 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { iniciarRun } from '@/app/actions/run'
 import { urlSprite } from '@/lib/pokemon'
+import { useRouter } from 'next/navigation'
 
 export default function IniciarRun({ times, doces, totalNpcs }) {
+  const router = useRouter()
   const disponiveis = times.filter((t) => t.membros.length > 0)
   const [timeId, setTimeId] = useState(disponiveis[0] ? String(disponiveis[0].id) : '')
   const [doce, setDoce] = useState('')
@@ -17,12 +19,16 @@ export default function IniciarRun({ times, doces, totalNpcs }) {
     setErro('')
     setIsLoading(true)
     try {
-      // Em caso de sucesso a action redireciona para /run.
       const resultado = await iniciarRun(timeId, doce || null)
-      if (resultado?.erro) setErro(resultado.erro)
+      if (resultado?.erro) {
+        setErro(resultado.erro)
+        setIsLoading(false)
+        return
+      }
+      router.push('/run')
+      router.refresh()
     } catch {
       setErro('Falha de conexão ou tempo esgotado. Tente novamente.')
-    } finally {
       setIsLoading(false)
     }
   }

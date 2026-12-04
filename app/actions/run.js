@@ -1,14 +1,14 @@
 'use server'
 
-import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { getUsuario } from '@/lib/auth'
-import { simularTurno } from '@/lib/batalha'
+import { simularTroca, simularTurno } from '@/lib/batalha'
 import { getConfig, getItensPorChave } from '@/lib/config'
 import { obterPokemonCompleto } from '@/lib/pokemonDetalhe'
 import {
   aplicarRecompensas,
   calcularRecompensas,
+  golpeEsforco,
   limitar,
   montarLuta,
   montarTimeJogador,
@@ -19,6 +19,15 @@ import { golpesEquipados, resumirGolpe } from '@/lib/golpes'
 const MAX_GOLPES = 4
 
 const SESSAO_EXPIRADA = 'Sessão expirada. Entre novamente.'
+
+// Golpe Struggle (PokéAPI). Se a consulta falhar, a regra do impasse fica desligada.
+async function carregarEsforco() {
+  try {
+    return await golpeEsforco()
+  } catch {
+    return null
+  }
+}
 
 function respostaOk(run) {
   return { ok: true, estado: run.state, run: resumoRun(run) }
@@ -204,7 +213,7 @@ export async function iniciarRun(timeId, chaveDoce) {
   }
 
   revalidatePath('/run')
-  redirect('/run')
+  return { ok: true }
 }
 
 /* ---------------------------------- Turno ---------------------------------- */
@@ -219,7 +228,11 @@ export async function executarTurno(runId, versao, chaveGolpe) {
   const sync = { estado: run.state, run: resumoRun(run) }
 
   const cfgBatalha = await getConfig()
-  const turno = simularTurno(run.state, String(chaveGolpe), cfgBatalha.npc_best_move_chance)
+  const esforco = await carregarEsforco()
+  const turno = simularTurno(run.state, String(chaveGolpe), {
+    chanceMelhor: cfgBatalha.npc_best_move_chance,
+    esforco,
+  })
   if (turno.erro) return { erro: turno.erro, ...sync }
 
   const novo = turno.estado
@@ -293,6 +306,51 @@ export async function executarTurno(runId, versao, chaveGolpe) {
     resposta.erro = `Luta concluída, mas houve erro ao gravar as recompensas: ${aplicado.erro}`
   }
   return resposta
+}
+
+/* ---------------------------------- Troca ---------------------------------- */
+
+// Troca o Pokémon em campo (só durante a luta). Gasta o turno: o inimigo ataca quem entra.
+export async function trocarPokemon(runId, versao, indice) {
+  const ctx = await carregarRun(runId)
+  if (ctx.erro) return ctx
+  const { supabase, user, run } = ctx
+
+  const bloqueio = validar(run, versao, ['luta'])
+  if (bloqueio) return bloqueio
+  const sync = { estado: run.state, run: resumoRun(run) }
+
+  const cfgBatalha = await getConfig()
+  const esforco = await carregarEsforco()
+  const troca = simularTroca(run.state, indice, {
+    chanceMelhor: cfgBatalha.npc_best_move_chance,
+    esforco,
+  })
+  if (troca.erro) return { erro: troca.erro, ...sync }
+
+  const novo = troca.estado
+  novo.versao = run.state.versao + 1
+
+  // Luta continua.
+  if (!troca.resultado) {
+    const salvo = await salvarRun(supabase, user.id, run, { state: novo })
+    if (salvo.erro) return { erro: salvo.erro, ...sync }
+    if (salvo.conflito) return respostaConflito(supabase, user.id, run.id)
+    return respostaOk(salvo.run)
+  }
+
+  // Derrota (o último Pokémon vivo caiu ao entrar): a run vai para a captura.
+  novo.fase = 'fim'
+  novo.premio = null
+  const salvo = await salvarRun(supabase, user.id, run, {
+    state: novo,
+    status: 'capture',
+    result: 'loss',
+  })
+  if (salvo.erro) return { erro: salvo.erro, ...sync }
+  if (salvo.conflito) return respostaConflito(supabase, user.id, run.id)
+  await registrarLuta(supabase, user.id, run, 'loss', novo.turno)
+  return respostaOk(salvo.run)
 }
 
 /* ------------------------------- Próximo NPC ------------------------------- */

@@ -11,9 +11,11 @@ import {
   executarTurno,
   finalizarRun,
   proximoNpc,
+  trocarPokemon,
 } from '@/app/actions/run'
 import EtiquetaTipo from '@/components/EtiquetaTipo'
 import { urlSprite } from '@/lib/pokemon'
+import { impasse } from '@/lib/batalha'
 
 const CATEGORIAS = { physical: 'Físico', special: 'Especial', status: 'Status' }
 
@@ -120,6 +122,59 @@ function PontosTime({ time, ativo }) {
   )
 }
 
+function PainelTroca({ time, ativo, aoTrocar, desabilitado }) {
+  return (
+    <div className="mt-4">
+      <h2 className="text-lg font-extrabold text-slate-800">Trocar de Pokémon</h2>
+      <p className="mb-2 text-xs text-slate-500">
+        Trocar gasta o turno: o inimigo ataca quem entra.
+      </p>
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {time.map((p, i) => {
+          const emCampo = i === ativo
+          const caido = p.hp <= 0
+          const pct = p.hpMax > 0 ? Math.max(0, Math.min(100, (p.hp / p.hpMax) * 100)) : 0
+          return (
+            <button
+              key={`${String(p.ownedId)}-${i}`}
+              type="button"
+              disabled={desabilitado || emCampo || caido}
+              onClick={() => aoTrocar(i)}
+              className={
+                'flex items-center gap-2 rounded-lg border px-2 py-2 text-left shadow-sm transition disabled:cursor-not-allowed ' +
+                (emCampo
+                  ? 'border-blue-400 bg-blue-50'
+                  : caido
+                    ? 'border-slate-200 bg-slate-100 opacity-60'
+                    : 'border-slate-300 bg-white hover:border-red-400 hover:bg-red-50')
+              }
+            >
+              <Image src={urlSprite(p.pokemonId)} alt="" width={48} height={48} />
+              <span className="flex-1">
+                <span className="block text-sm font-bold text-slate-800">
+                  {p.nome} <span className="font-normal text-slate-500">Nv. {p.nivel}</span>
+                </span>
+                <span className="block h-2 overflow-hidden rounded-full bg-slate-200">
+                  <span
+                    className={
+                      'block h-full rounded-full ' +
+                      (pct > 50 ? 'bg-green-500' : pct > 20 ? 'bg-yellow-400' : 'bg-red-500')
+                    }
+                    style={{ width: `${pct}%` }}
+                  />
+                </span>
+                <span className="text-xs text-slate-500">
+                  {emCampo ? 'Em campo' : caido ? 'Desmaiado' : `${p.hp}/${p.hpMax} HP`}
+                </span>
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 const PainelCombatente = memo(function PainelCombatente({ combatente, time, ativo, inimigo }) {
   return (
     <div
@@ -194,6 +249,11 @@ export default function TelaBatalha({ runId, estadoInicial, runInicial }) {
     [chamar, runId, estado.versao]
   )
 
+  const trocar = useCallback(
+    (indice) => chamar(() => trocarPokemon(runId, estado.versao, indice)),
+    [chamar, runId, estado.versao]
+  )
+
   async function desistir() {
     if (!window.confirm('Desistir da run? Você mantém o XP e o dinheiro já ganhos.')) return
     await chamar(() => desistirRun(runId, estado.versao))
@@ -207,6 +267,7 @@ export default function TelaBatalha({ runId, estadoInicial, runInicial }) {
 
   const jogadorAtivo = estado.jogador[estado.ativoJ]
   const inimigoAtivo = estado.inimigo[estado.ativoI]
+  const emImpasse = estado.fase === 'luta' && impasse(jogadorAtivo, inimigoAtivo)
   const pendentes = estado.pendentes ?? []
   const golpesPendentes = estado.golpesPendentes ?? []
   // Um golpe por Pokémon de cada vez (a lista de golpes atuais muda a cada escolha).
@@ -267,6 +328,12 @@ export default function TelaBatalha({ runId, estadoInicial, runInicial }) {
           <h2 className="mb-2 text-lg font-extrabold text-slate-800">
             Escolha o golpe de {jogadorAtivo.nome}
           </h2>
+          {emImpasse && (
+            <p className="mb-2 rounded-md bg-yellow-50 px-3 py-2 text-sm text-yellow-900">
+              Nenhum dos dois consegue causar dano ao outro: neste turno os dois usam Struggle.
+              Se preferir, troque de Pokémon.
+            </p>
+          )}
           <div className="grid gap-2 sm:grid-cols-2">
             {jogadorAtivo.golpes.map((g) => (
               <button
@@ -286,6 +353,16 @@ export default function TelaBatalha({ runId, estadoInicial, runInicial }) {
               </button>
             ))}
           </div>
+
+          {estado.jogador.length >= 2 && (
+            <PainelTroca
+              time={estado.jogador}
+              ativo={estado.ativoJ}
+              aoTrocar={trocar}
+              desabilitado={isLoading}
+            />
+          )}
+
           <button
             type="button"
             onClick={desistir}

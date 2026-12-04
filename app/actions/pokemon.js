@@ -1,6 +1,5 @@
 'use server'
 
-import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { getUsuario } from '@/lib/auth'
 import { getNumero } from '@/lib/config'
@@ -21,7 +20,7 @@ export async function escolherInicial(pokemonId) {
     .select('id', { count: 'exact', head: true })
     .eq('user_id', user.id)
   if (erroContagem) return { erro: 'Não foi possível verificar seus Pokémon.' }
-  if (count > 0) redirect('/meus-pokemon')
+  if (count > 0) return { ok: true }
 
   const nivel = await getNumero('starter_level')
   const dados = await obterPokemonCompleto(id)
@@ -72,7 +71,7 @@ export async function escolherInicial(pokemonId) {
 
   revalidatePath('/meus-pokemon')
   revalidatePath('/times')
-  redirect('/meus-pokemon')
+  return { ok: true }
 }
 
 export async function salvarPersonalizacao(ownedId, habilidade, golpes) {

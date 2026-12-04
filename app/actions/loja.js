@@ -1,0 +1,93 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { getUsuario } from '@/lib/auth'
+
+// Limite técnico por compra (não é um número de balanceamento do jogo).
+const MAX_POR_COMPRA = 99
+
+async function devolverDinheiro(supabase, userId, valor) {
+  const { data } = await supabase.from('profiles').select('money').eq('id', userId).single()
+  if (data) {
+    await supabase
+      .from('profiles')
+      .update({ money: data.money + valor })
+      .eq('id', userId)
+  }
+}
+
+export async function comprarItem(chave, quantidade) {
+  const { supabase, user } = await getUsuario()
+  if (!user) return { erro: 'Sessão expirada. Entre novamente.' }
+
+  const q = Number(quantidade)
+  if (!Number.isInteger(q) || q < 1 || q > MAX_POR_COMPRA) {
+    return { erro: `Quantidade inválida (1 a ${MAX_POR_COMPRA}).` }
+  }
+
+  const { data: runs } = await supabase
+    .from('runs')
+    .select('id')
+    .eq('user_id', user.id)
+    .in('status', ['active', 'capture'])
+    .limit(1)
+  if (runs?.length) return { erro: 'A loja só abre fora de uma run. Termine a run atual.' }
+
+  const { data: item } = await supabase
+    .from('items')
+    .select('key, price')
+    .eq('key', String(chave))
+    .maybeSingle()
+  if (!item) return { erro: 'Item não encontrado.' }
+
+  const total = item.price * q
+  const { data: perfil } = await supabase
+    .from('profiles')
+    .select('money')
+    .eq('id', user.id)
+    .single()
+  if (!perfil) return { erro: 'Perfil não encontrado.' }
+  if (perfil.money < total) return { erro: 'Dinheiro insuficiente.' }
+
+  // Debita só se o saldo ainda for o que lemos (evita gastar o mesmo dinheiro duas vezes).
+  const { data: debitado } = await supabase
+    .from('profiles')
+    .update({ money: perfil.money - total })
+    .eq('id', user.id)
+    .eq('money', perfil.money)
+    .select('id')
+  if (!debitado?.length) return { erro: 'Seu saldo mudou. Tente novamente.' }
+
+  const { data: inv } = await supabase
+    .from('inventory')
+    .select('quantity')
+    .eq('user_id', user.id)
+    .eq('item_key', item.key)
+    .maybeSingle()
+
+  const novaQuantidade = (inv?.quantity ?? 0) + q
+  let falhou = false
+  if (inv) {
+    const { data } = await supabase
+      .from('inventory')
+      .update({ quantity: novaQuantidade })
+      .eq('user_id', user.id)
+      .eq('item_key', item.key)
+      .eq('quantity', inv.quantity)
+      .select('item_key')
+    falhou = !data?.length
+  } else {
+    const { error } = await supabase
+      .from('inventory')
+      .insert({ user_id: user.id, item_key: item.key, quantity: novaQuantidade })
+    falhou = Boolean(error)
+  }
+
+  if (falhou) {
+    await devolverDinheiro(supabase, user.id, total)
+    return { erro: 'Não foi possível concluir a compra. Seu dinheiro foi devolvido; tente de novo.' }
+  }
+
+  revalidatePath('/loja')
+  return { ok: true, dinheiro: perfil.money - total, quantidade: novaQuantidade, gasto: total }
+}

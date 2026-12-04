@@ -76,6 +76,10 @@ export default function Navbar() {
 
     carregar()
 
+    // A loja avisa quando o dinheiro muda.
+    const aoAtualizar = () => carregar()
+    window.addEventListener('pokearena:perfil', aoAtualizar)
+
     // Atualiza ao logar/deslogar (setTimeout evita chamar o Supabase dentro do callback).
     const {
       data: { subscription },
@@ -85,6 +89,7 @@ export default function Navbar() {
 
     return () => {
       ativo = false
+      window.removeEventListener('pokearena:perfil', aoAtualizar)
       subscription.unsubscribe()
     }
   }, [supabase, pathname]) // recarrega a cada troca de rota (atualiza o dinheiro)
