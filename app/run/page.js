@@ -1,0 +1,64 @@
+import IniciarRun from '@/components/run/IniciarRun'
+import TelaBatalha from '@/components/run/TelaBatalha'
+import { getConfig, getItens } from '@/lib/config'
+import { exigirInicial } from '@/lib/jogo'
+import { resumoRun } from '@/lib/runs'
+
+export const metadata = { title: 'Run | PokéArena' }
+
+export default async function PaginaRun() {
+  const { supabase, user } = await exigirInicial()
+
+  const { data: run } = await supabase
+    .from('runs')
+    .select('*')
+    .eq('user_id', user.id)
+    .in('status', ['active', 'capture'])
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  if (run) {
+    return <TelaBatalha runId={run.id} estadoInicial={run.state} runInicial={resumoRun(run)} />
+  }
+
+  const [{ data: times }, itens, { data: inventario }, cfg] = await Promise.all([
+    supabase
+      .from('teams')
+      .select('id, name, created_at, team_members(position, owned_pokemon(pokemon_id, level))')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: true }),
+    getItens(),
+    supabase.from('inventory').select('item_key, quantity').eq('user_id', user.id),
+    getConfig(),
+  ])
+
+  const quantidades = Object.fromEntries((inventario ?? []).map((i) => [i.item_key, i.quantity]))
+  const doces = itens
+    .filter((i) => i.kind === 'candy' && (quantidades[i.key] ?? 0) > 0)
+    .map((i) => ({
+      key: i.key,
+      nome: i.name,
+      valor: Number(i.value),
+      quantidade: quantidades[i.key],
+    }))
+
+  const listaTimes = (times ?? []).map((t) => ({
+    id: t.id,
+    nome: t.name,
+    membros: [...(t.team_members ?? [])]
+      .sort((a, b) => a.position - b.position)
+      .map((m) => ({
+        position: m.position,
+        pokemonId: m.owned_pokemon?.pokemon_id ?? 0,
+        nivel: m.owned_pokemon?.level ?? 0,
+      })),
+  }))
+
+  return (
+    <section>
+      <h1 className="mb-3 text-3xl font-extrabold text-red-600">Nova run</h1>
+      <IniciarRun times={listaTimes} doces={doces} totalNpcs={Math.round(cfg.npcs_per_run)} />
+    </section>
+  )
+}
