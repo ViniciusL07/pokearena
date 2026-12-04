@@ -4,10 +4,12 @@ import BotaoExcluirTime from '@/components/BotaoExcluirTime'
 import FormularioNovoTime from '@/components/FormularioNovoTime'
 import { exigirInicial } from '@/lib/jogo'
 import { urlSprite } from '@/lib/pokemon'
+import BarraSinergia from '@/components/BarraSinergia'
+import { getConfig } from '@/lib/config'
 
 export const metadata = { title: 'Times | PokéArena' }
 
-function CartaoTime({ id, nome, membros }) {
+function CartaoTime({ id, nome, membros, sinergia, sinergiaMax }) {
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
       <div className="flex items-center justify-between">
@@ -31,6 +33,8 @@ function CartaoTime({ id, nome, membros }) {
         )}
       </div>
 
+      <BarraSinergia valor={sinergia} maximo={sinergiaMax} />
+
       <div className="flex items-center justify-between">
         <Link
           href={`/times/${id}`}
@@ -47,15 +51,21 @@ function CartaoTime({ id, nome, membros }) {
 export default async function PaginaTimes() {
   const { supabase, user } = await exigirInicial()
 
-  const { data, error } = await supabase
-    .from('teams')
-    .select('id, name, created_at, team_members(position, owned_pokemon(pokemon_id, level))')
-    .eq('user_id', user.id)
-    .order('created_at', { ascending: true })
+  const [{ data, error }, cfg] = await Promise.all([
+    supabase
+      .from('teams')
+      .select('id, name, created_at, synergy_points, team_members(position, owned_pokemon(pokemon_id, level))')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: true }),
+    getConfig(),
+  ])
 
   return (
     <div>
       <h1 className="mb-4 text-3xl font-extrabold text-red-600">Times</h1>
+      <p className="mb-4 text-sm text-slate-600">
+        A sinergia sobe ao derrotar o chefe de uma run com 6 Pokémon e volta a zero se você trocar um Pokémon do time.
+      </p>
       <FormularioNovoTime />
 
       {error ? (
@@ -74,6 +84,7 @@ export default async function PaginaTimes() {
               id={t.id}
               nome={t.name}
               membros={[...(t.team_members ?? [])].sort((a, b) => a.position - b.position)}
+              sinergia={t.synergy_points} sinergiaMax={cfg.synergy_max}
             />
           ))}
         </div>

@@ -11,10 +11,12 @@ import {
   golpeEsforco,
   limitar,
   montarLuta,
+  montarLutaTreinador,
   montarTimeJogador,
   resumoRun,
 } from '@/lib/runs'
 import { golpesEquipados, resumirGolpe } from '@/lib/golpes'
+import { prepararFim } from '@/lib/fimRun'
 
 const MAX_GOLPES = 4
 
@@ -254,6 +256,8 @@ export async function executarTurno(runId, versao, chaveGolpe) {
   if (turno.resultado === 'derrota') {
     novo.fase = 'fim'
     novo.premio = null
+    const fim = await prepararFim(supabase, user.id, run, novo, false)
+    novo.fimInfo = fim.info
     const salvo = await salvarRun(supabase, user.id, run, {
       state: novo,
       defeated,
@@ -262,6 +266,7 @@ export async function executarTurno(runId, versao, chaveGolpe) {
     })
     if (salvo.erro) return { erro: salvo.erro, ...sync }
     if (salvo.conflito) return respostaConflito(supabase, user.id, run.id)
+    await fim.gravar()
     await registrarLuta(supabase, user.id, run, 'loss', novo.turno)
     return respostaOk(salvo.run)
   }
@@ -281,6 +286,11 @@ export async function executarTurno(runId, versao, chaveGolpe) {
   novo.pendentes = calc.pendentes
   novo.golpesPendentes = calc.golpesPendentes
   novo.fase = ultimo ? 'fim' : 'entre'
+  let fim = null
+  if (ultimo) {
+    fim = await prepararFim(supabase, user.id, run, novo, true)
+    novo.fimInfo = fim.info
+  }
 
   const campos = {
     state: novo,
@@ -297,6 +307,7 @@ export async function executarTurno(runId, versao, chaveGolpe) {
   if (salvo.erro) return { erro: salvo.erro, ...sync }
   if (salvo.conflito) return respostaConflito(supabase, user.id, run.id)
 
+  if (fim) await fim.gravar()
   const aplicado = await aplicarRecompensas(supabase, user.id, calc)
   await registrarLuta(supabase, user.id, run, 'win', novo.turno)
   revalidatePath('/meus-pokemon')
@@ -342,6 +353,8 @@ export async function trocarPokemon(runId, versao, indice) {
   // Derrota (o último Pokémon vivo caiu ao entrar): a run vai para a captura.
   novo.fase = 'fim'
   novo.premio = null
+  const fim = await prepararFim(supabase, user.id, run, novo, false)
+  novo.fimInfo = fim.info
   const salvo = await salvarRun(supabase, user.id, run, {
     state: novo,
     status: 'capture',
@@ -349,6 +362,7 @@ export async function trocarPokemon(runId, versao, indice) {
   })
   if (salvo.erro) return { erro: salvo.erro, ...sync }
   if (salvo.conflito) return respostaConflito(supabase, user.id, run.id)
+  await fim.gravar()
   await registrarLuta(supabase, user.id, run, 'loss', novo.turno)
   return respostaOk(salvo.run)
 }
@@ -377,15 +391,22 @@ export async function proximoNpc(runId, versao) {
   try {
     const cfg = await getConfig()
     const jogador = await montarTimeJogador(supabase, user.id, run.state.membros)
-    luta = await montarLuta({
-      supabase,
-      userId: user.id,
-      jogador,
-      indiceNpc: indice,
-      totalNpcs: run.total_npcs,
-      nivelBase: run.base_level,
-      cfg,
-    })
+
+    if (run.kind === 'gym') {
+      const treinador = run.state.treinadores?.[indice]
+      if (!treinador) throw new Error('Treinador não encontrado neste ginásio.')
+      luta = await montarLutaTreinador({ jogador, treinador, nivel: run.base_level })
+    } else {
+      luta = await montarLuta({
+        supabase,
+        userId: user.id,
+        jogador,
+        indiceNpc: indice,
+        totalNpcs: run.total_npcs,
+        nivelBase: run.base_level,
+        cfg,
+      })
+    }
   } catch (e) {
     return { erro: e.message || 'Não foi possível preparar a próxima luta.', ...sync }
   }
@@ -571,6 +592,9 @@ export async function desistirRun(runId, versao) {
     premio: null,
     log: ['Você desistiu da run.'],
   }
+  const fim = await prepararFim(supabase, user.id, run, novo, false)
+  novo.fimInfo = fim.info
+
   const salvo = await salvarRun(supabase, user.id, run, {
     state: novo,
     status: 'capture',
@@ -578,6 +602,7 @@ export async function desistirRun(runId, versao) {
   })
   if (salvo.erro) return { erro: salvo.erro, ...sync }
   if (salvo.conflito) return respostaConflito(supabase, user.id, run.id)
+  await fim.gravar()
   return respostaOk(salvo.run)
 }
 

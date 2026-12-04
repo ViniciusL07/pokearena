@@ -12,7 +12,7 @@ export default async function PaginaTime({ params }) {
 
   const { data: time } = await supabase
     .from('teams')
-    .select('id, name')
+    .select('id, name, synergy_points')
     .eq('id', id)
     .eq('user_id', user.id)
     .maybeSingle()
@@ -51,6 +51,7 @@ export default async function PaginaTime({ params }) {
         nomeInicial={time.name}
         pokemon={pokemon}
         membrosIniciais={(membros ?? []).map((m) => String(m.owned_pokemon_id))}
+        sinergiaInicial={time.synergy_points}
       />
     </div>
   )

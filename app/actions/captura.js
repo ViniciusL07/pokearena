@@ -51,6 +51,7 @@ export async function tentarCaptura(runId, indice, chaveBola) {
     .maybeSingle()
   if (!run) return { erro: 'Run não encontrada.' }
   if (run.status !== 'capture') return { erro: 'Esta run não está na fase de captura.' }
+  if (run.kind !== 'normal') return { erro: 'Desafios de ginásio não têm captura.' }
 
   const i = Number(indice)
   const lista = run.defeated ?? []

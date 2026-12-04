@@ -10,7 +10,7 @@ import { nomeBonito, TOTAL_POKEMON } from '@/lib/pokemon'
 import { obterPokemonCompleto } from '@/lib/pokemonDetalhe'
 
 const API = 'https://pokeapi.co/api/v2'
-const RARIDADES = ['common', 'rare', 'super_rare', 'legendary']
+const RARIDADES = ['very_common', 'common', 'rare', 'super_rare', 'legendary']
 const DIFICULDADES = ['easy', 'medium', 'hard', 'legendary']
 const NEGADO = { erro: 'Acesso negado: apenas administradores.' }
 
@@ -267,16 +267,16 @@ export async function darDinheiro(quantidade) {
 
   const novo = Math.min(2_000_000_000, perfil.money + q)
   const { error } = await ctx.supabase
-    .from('profiles')
-    .update({ money: novo })
-    .eq('id', ctx.user.id)
+    .from('teams')
+    .update({ synergy_points: v })
+    .eq('user_id', ctx.user.id)
   if (error) return { erro: error.message }
 
   revalidatePath('/admin/testes')
   return { ok: true }
 }
 
-export async function definirSinergia(valor) {
+export async function definirSinergia(valor, timeId = 'todos') {
   const ctx = await admin()
   if (!ctx) return NEGADO
 
@@ -284,14 +284,18 @@ export async function definirSinergia(valor) {
   const v = inteiro(valor, 0, cfg.synergy_max)
   if (v === null) return { erro: `Sinergia deve ser de 0 a ${cfg.synergy_max}.` }
 
-  const { error } = await ctx.supabase
-    .from('profiles')
+  let consulta = ctx.supabase
+    .from('teams')
     .update({ synergy_points: v })
-    .eq('id', ctx.user.id)
-  if (error) return { erro: error.message }
+    .eq('user_id', ctx.user.id)
+  if (timeId !== 'todos') consulta = consulta.eq('id', String(timeId))
 
-  revalidatePath('/admin/testes')
-  return { ok: true }
+  const { data, error } = await consulta.select('id')
+  if (error) return { erro: error.message }
+  if (!data?.length) return { erro: 'Nenhum time foi atualizado. Você tem algum time?' }
+
+  revalidatePath('/', 'layout')
+  return { ok: true, atualizados: data.length }
 }
 
 export async function definirNivel(ownedId, nivel) {

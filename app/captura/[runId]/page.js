@@ -13,12 +13,12 @@ export default async function PaginaCaptura({ params }) {
 
   const { data: run } = await supabase
     .from('runs')
-    .select('id, status, result, xp_earned, money_earned, defeated')
+    .select('id, kind, status, result, xp_earned, money_earned, defeated')
     .eq('id', runId)
     .eq('user_id', user.id)
     .maybeSingle()
   if (!run) notFound()
-  if (run.status !== 'capture') redirect('/run')
+  if (run.status !== 'capture' || run.kind !== 'normal') redirect('/run')
 
   const lista = run.defeated ?? []
   const ids = [...new Set(lista.map((d) => d.pokemonId))]

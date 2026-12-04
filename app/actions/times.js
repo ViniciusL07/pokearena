@@ -134,7 +134,18 @@ export async function definirMembros(timeId, ownedIds) {
     }
   }
 
+  // Mudou quais Pokémon formam o time (reordenar não conta): a sinergia volta a zero.
+  const antes = new Set((antigos ?? []).map((a) => String(a.owned_pokemon_id)))
+  const mudou = antes.size !== lista.length || lista.some((id) => !antes.has(id))
+  if (mudou) {
+    await supabase
+      .from('teams')
+      .update({ synergy_points: 0 })
+      .eq('id', timeId)
+      .eq('user_id', user.id)
+  }
+
   revalidatePath('/times')
   revalidatePath(`/times/${timeId}`)
-  return { ok: true }
+  return { ok: true, zerou: mudou }
 }

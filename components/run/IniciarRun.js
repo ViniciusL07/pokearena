@@ -6,8 +6,9 @@ import { useState } from 'react'
 import { iniciarRun } from '@/app/actions/run'
 import { urlSprite } from '@/lib/pokemon'
 import { useRouter } from 'next/navigation'
+import BarraSinergia from '@/components/BarraSinergia'
 
-export default function IniciarRun({ times, doces, totalNpcs }) {
+export default function IniciarRun({ times, doces, totalNpcs, sinergiaMax }) {
   const router = useRouter()
   const disponiveis = times.filter((t) => t.membros.length > 0)
   const [timeId, setTimeId] = useState(disponiveis[0] ? String(disponiveis[0].id) : '')
@@ -80,6 +81,7 @@ export default function IniciarRun({ times, doces, totalNpcs }) {
                   </span>
                 ))}
               </span>
+              <BarraSinergia valor={t.sinergia} maximo={sinergiaMax} />
             </label>
           ))}
         </div>

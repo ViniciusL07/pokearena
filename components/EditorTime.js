@@ -7,15 +7,28 @@ import { urlSprite } from '@/lib/pokemon'
 
 const MAX_MEMBROS = 6
 
-export default function EditorTime({ timeId, nomeInicial, pokemon, membrosIniciais }) {
+export default function EditorTime({
+  timeId,
+  nomeInicial,
+  pokemon,
+  membrosIniciais,
+  sinergiaInicial = 0,
+}) {
   const [nome, setNome] = useState(nomeInicial)
   const [membros, setMembros] = useState(membrosIniciais)
+  const [salvos, setSalvos] = useState(membrosIniciais)
+  const [sinergia, setSinergia] = useState(sinergiaInicial)
   const [isLoading, setIsLoading] = useState(false)
   const [mensagem, setMensagem] = useState(null)
 
   const porId = Object.fromEntries(pokemon.map((p) => [p.id, p]))
   const disponiveis = pokemon.filter((p) => !membros.includes(p.id))
   const cheio = membros.length >= MAX_MEMBROS
+
+  // Mudou QUAIS Pokémon formam o time (reordenar não conta).
+  const conjuntoMudou =
+    membros.length !== salvos.length || membros.some((m) => !salvos.includes(m))
+  const vaiZerar = sinergia > 0 && conjuntoMudou
 
   function adicionar(id) {
     setMensagem(null)
@@ -55,6 +68,38 @@ export default function EditorTime({ timeId, nomeInicial, pokemon, membrosInicia
     }
   }
 
+  async function salvarTime() {
+    if (
+      vaiZerar &&
+      !window.confirm(
+        `Este time tem ${sinergia} ponto(s) de sinergia, que serão zerados ao trocar os Pokémon. Salvar mesmo assim?`
+      )
+    ) {
+      return
+    }
+
+    setMensagem(null)
+    setIsLoading(true)
+    try {
+      const r = await definirMembros(timeId, membros)
+      if (r?.erro) {
+        setMensagem({ tipo: 'erro', texto: r.erro })
+      } else {
+        const zerou = r.zerou && sinergia > 0
+        setSalvos(membros)
+        if (r.zerou) setSinergia(0)
+        setMensagem({
+          tipo: 'ok',
+          texto: zerou ? 'Time salvo! A sinergia do time foi zerada.' : 'Time salvo!',
+        })
+      }
+    } catch {
+      setMensagem({ tipo: 'erro', texto: 'Falha de conexão. Tente novamente.' })
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-end">
@@ -82,6 +127,20 @@ export default function EditorTime({ timeId, nomeInicial, pokemon, membrosInicia
         <h2 className="mb-3 text-lg font-extrabold text-slate-800">
           Formação ({membros.length}/{MAX_MEMBROS})
         </h2>
+
+        {sinergia > 0 && (
+          <p
+            className={
+              'mb-3 rounded-md px-3 py-2 text-sm ' +
+              (vaiZerar ? 'bg-yellow-50 text-yellow-900' : 'bg-pink-50 text-pink-800')
+            }
+          >
+            {vaiZerar
+              ? `Atenção: este time tem ${sinergia} ponto(s) de sinergia. Se você salvar com Pokémon diferentes, a sinergia volta a zero.`
+              : `Sinergia do time: ${sinergia}. Trocar um Pokémon do time zera esse valor (só mudar a ordem não zera).`}
+          </p>
+        )}
+
         {membros.length === 0 ? (
           <p className="text-sm text-slate-500">Adicione Pokémon da lista abaixo.</p>
         ) : (
@@ -143,7 +202,7 @@ export default function EditorTime({ timeId, nomeInicial, pokemon, membrosInicia
         <button
           type="button"
           disabled={isLoading}
-          onClick={() => executar(() => definirMembros(timeId, membros), 'Time salvo!')}
+          onClick={salvarTime}
           className="mt-4 rounded-lg bg-red-600 px-5 py-2.5 font-bold text-white hover:bg-red-500 disabled:opacity-60"
         >
           {isLoading ? 'Salvando...' : 'Salvar time'}

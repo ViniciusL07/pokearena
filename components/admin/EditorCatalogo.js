@@ -7,6 +7,7 @@ import MensagemAdmin from '@/components/admin/MensagemAdmin'
 import { nomeBonito, urlSprite } from '@/lib/pokemon'
 
 const RARIDADES = [
+  { valor: 'very_common', rotulo: 'Muito comum' },
   { valor: 'common', rotulo: 'Comum' },
   { valor: 'rare', rotulo: 'Raro' },
   { valor: 'super_rare', rotulo: 'Super raro' },

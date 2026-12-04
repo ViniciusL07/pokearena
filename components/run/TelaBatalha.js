@@ -265,6 +265,14 @@ export default function TelaBatalha({ runId, estadoInicial, runInicial }) {
     if (r?.ok) router.refresh()
   }
 
+  async function concluirGinasio() {
+    const r = await chamar(() => finalizarRun(runId))
+    if (r?.ok) {
+      router.push('/ginasios')
+      router.refresh()
+    }
+  }
+
   const jogadorAtivo = estado.jogador[estado.ativoJ]
   const inimigoAtivo = estado.inimigo[estado.ativoI]
   const emImpasse = estado.fase === 'luta' && impasse(jogadorAtivo, inimigoAtivo)
@@ -280,7 +288,7 @@ export default function TelaBatalha({ runId, estadoInicial, runInicial }) {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-extrabold text-red-600">
-          {estado.chefe ? 'Chefe final' : estado.npcNome}{' '}
+          {estado.rotulo ?? (estado.chefe ? 'Chefe final' : estado.npcNome)}{' '}
           <span className="text-base font-medium text-slate-500">
             (luta {npcAtual}/{run.total_npcs}, Nv. {estado.npcNivel})
           </span>
@@ -378,7 +386,11 @@ export default function TelaBatalha({ runId, estadoInicial, runInicial }) {
       {estado.premio && (
         <div className="rounded-xl border border-green-300 bg-green-50 p-4">
           <h2 className="text-lg font-extrabold text-green-800">
-            {estado.chefe ? 'Chefe derrotado!' : `${estado.npcNome} derrotado!`}
+            {estado.rotulo
+              ? `${estado.rotulo} derrotado!`
+              : estado.chefe
+                ? 'Chefe derrotado!'
+                : `${estado.npcNome} derrotado!`}
           </h2>
           <p className="text-sm text-green-800">
             Cada Pokémon do time ganhou <strong>{estado.premio.xp} XP</strong>
@@ -464,22 +476,40 @@ export default function TelaBatalha({ runId, estadoInicial, runInicial }) {
             Total: {run.xp_earned} XP por Pokémon e ₽ {run.money_earned}. Pokémon inimigos
             derrotados: {run.derrotados}.
           </p>
-          <div className="flex flex-wrap items-center gap-3">
-            <Link
-              href={`/captura/${runId}`}
-              className="rounded-lg bg-red-600 px-5 py-2.5 font-bold text-white hover:bg-red-500"
-            >
-              Ir para a captura
-            </Link>
+          {(estado.fimInfo ?? []).length > 0 && (
+            <ul className="mb-3 list-inside list-disc text-sm font-medium text-slate-700">
+              {estado.fimInfo.map((texto, i) => (
+                <li key={`${i}-${texto}`}>{texto}</li>
+              ))}
+            </ul>
+          )}
+          {run.kind === 'gym' ? (
             <button
               type="button"
-              onClick={encerrar}
+              onClick={concluirGinasio}
               disabled={isLoading}
-              className="rounded-lg border border-slate-300 px-4 py-2.5 font-medium text-slate-700 hover:bg-white disabled:opacity-50"
+              className="rounded-lg bg-red-600 px-5 py-2.5 font-bold text-white hover:bg-red-500 disabled:opacity-50"
             >
-              Encerrar sem capturar
+              Concluir e voltar aos ginásios
             </button>
-          </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <Link
+                href={`/captura/${runId}`}
+                className="rounded-lg bg-red-600 px-5 py-2.5 font-bold text-white hover:bg-red-500"
+              >
+                Ir para a captura
+              </Link>
+              <button
+                type="button"
+                onClick={encerrar}
+                disabled={isLoading}
+                className="rounded-lg border border-slate-300 px-4 py-2.5 font-medium text-slate-700 hover:bg-white disabled:opacity-50"
+              >
+                Encerrar sem capturar
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

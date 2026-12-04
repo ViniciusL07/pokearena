@@ -35,6 +35,7 @@ export default function FerramentasTeste({
   meusPokemon,
   especies,
   ginasios,
+  times,
 }) {
   const [quantia, setQuantia] = useState('1000')
   const [novaSinergia, setNovaSinergia] = useState(String(sinergia))
@@ -45,6 +46,7 @@ export default function FerramentasTeste({
   const [confirmacao, setConfirmacao] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [mensagem, setMensagem] = useState(null)
+  const [timeSinergia, setTimeSinergia] = useState('todos')
 
   async function executar(acao, textoOk) {
     setMensagem(null)
@@ -67,7 +69,7 @@ export default function FerramentasTeste({
     <div className="flex flex-col gap-4">
       <div className="sticky top-20 z-40 flex flex-col gap-2">
         <p className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm text-slate-600 shadow-sm">
-          Dinheiro: <strong>₽ {Number(dinheiro).toLocaleString('pt-BR')}</strong> · Sinergia:{' '}
+          Dinheiro: <strong>₽ {Number(dinheiro).toLocaleString('pt-BR')}</strong> · Sinergia (maior time):{' '}
           <strong>
             {sinergia}/{sinergiaMaxima}
           </strong>
@@ -93,19 +95,36 @@ export default function FerramentasTeste({
         </button>
       </Bloco>
 
-      <Bloco titulo="Definir sinergia" descricao={`De 0 a ${sinergiaMaxima} (synergy_max).`}>
+      <Bloco
+        titulo="Definir sinergia do time"
+        descricao={`De 0 a ${sinergiaMaxima}. Escolha um time ou todos os seus times.`}
+      >
+        <select
+          value={timeSinergia}
+          onChange={(e) => setTimeSinergia(e.target.value)}
+          className={classeInput}
+        >
+          <option value="todos">Todos os meus times</option>
+          {times.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.nome} (sinergia {t.sinergia})
+            </option>
+          ))}
+        </select>
         <input
           type="number"
           min="0"
           max={sinergiaMaxima}
           value={novaSinergia}
           onChange={(e) => setNovaSinergia(e.target.value)}
-          className={classeInput + ' w-32'}
+          className={classeInput + ' w-28'}
         />
         <button
           type="button"
           disabled={isLoading}
-          onClick={() => executar(() => definirSinergia(novaSinergia), 'Sinergia atualizada!')}
+          onClick={() =>
+            executar(() => definirSinergia(novaSinergia, timeSinergia), 'Sinergia atualizada!')
+          }
           className={classeBotao}
         >
           Definir
