@@ -79,7 +79,7 @@ const FormularioBusca = memo(function FormularioBusca({ aoBuscar, isLoading }) {
 function ItemResultado({ id, nome, tipos }) {
   return (
     <Link
-      href={`/pokemon/${id}`}
+      href={`/pokemon/${id}?de=buscar`}
       className="flex flex-col items-center gap-1 rounded-xl border border-slate-200 bg-white p-3 text-center shadow-sm transition hover:-translate-y-1 hover:border-red-400 hover:shadow-md"
     >
       <Image src={urlSprite(id)} alt={nomeBonito(nome)} width={96} height={96} />

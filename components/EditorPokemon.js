@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import EtiquetaTipo from '@/components/EtiquetaTipo'
 import { salvarPersonalizacao } from '@/app/actions/pokemon'
+import { efeitosDoGolpe } from '@/lib/golpes'
 
 const MAX_GOLPES = 4
 
@@ -107,7 +108,19 @@ export default function EditorPokemon({
                   disabled={bloqueado}
                   onChange={() => alternar(g.chave)}
                 />
-                <span className="flex-1 font-medium">{g.nome}</span>
+                <span className="flex-1 font-medium">
+                  {g.nome}
+                  {g.tm && (
+                    <span className="ml-1 rounded bg-slate-200 px-1 text-xs">
+                      TM{String(g.tm).padStart(2, '0')}
+                    </span>
+                  )}
+                  {efeitosDoGolpe(g) && (
+                    <span className="block text-xs font-normal text-slate-500">
+                      {efeitosDoGolpe(g)}
+                    </span>
+                  )}
+                </span>
                 <EtiquetaTipo tipo={g.tipo} />
                 <span className="w-14 text-right text-xs text-slate-500">Poder {g.poder}</span>
               </label>

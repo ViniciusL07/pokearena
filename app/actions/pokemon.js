@@ -5,6 +5,7 @@ import { getUsuario } from '@/lib/auth'
 import { getNumero } from '@/lib/config'
 import { golpesDeDano, golpesPadrao } from '@/lib/golpes'
 import { obterPokemonCompleto } from '@/lib/pokemonDetalhe'
+import { golpesDeTmPossuidos, tmsDoJogador } from '@/lib/tms'
 
 const INICIAIS = [1, 4, 7]
 
@@ -93,7 +94,9 @@ export async function salvarPersonalizacao(ownedId, habilidade, golpes) {
     return { erro: 'Habilidade inválida para este Pokémon.' }
   }
 
-  const permitidos = new Set(golpesDeDano(dados.golpes, dono.level).map((g) => g.chave))
+  const possuidos = await tmsDoJogador(supabase, user.id)
+  const extras = golpesDeTmPossuidos(dados.tms, possuidos)
+  const permitidos = new Set(golpesDeDano(dados.golpes, dono.level, extras).map((g) => g.chave))
   const lista = Array.isArray(golpes) ? golpes.map(String) : []
   if (
     lista.length > 4 ||

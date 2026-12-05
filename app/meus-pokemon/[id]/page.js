@@ -11,6 +11,7 @@ import { golpesDeDano } from '@/lib/golpes'
 import { exigirInicial } from '@/lib/jogo'
 import { xpParaProximoNivel } from '@/lib/jogoRegras'
 import { obterPokemonCompleto } from '@/lib/pokemonDetalhe'
+import { golpesDeTmPossuidos, tmsDoJogador } from '@/lib/tms'
 
 export const metadata = { title: 'Meu Pokémon | PokéArena' }
 
@@ -30,7 +31,12 @@ export default async function PaginaMeuPokemon({ params }) {
   if (!dados) notFound()
 
   const evolucoes = proximasEvolucoes(dados.evolucao, dados.id, cfg.evolution_fallback_level)
-  const disponiveis = golpesDeDano(dados.golpes, dono.level)
+  const possuidos = await tmsDoJogador(supabase, user.id)
+  const disponiveis = golpesDeDano(
+    dados.golpes,
+    dono.level,
+    golpesDeTmPossuidos(dados.tms, possuidos)
+  )
   const arte = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${dados.id}.png`
 
   return (
@@ -98,6 +104,8 @@ export default async function PaginaMeuPokemon({ params }) {
         stats={dados.stats}
         total={dados.total}
         evolucao={dados.evolucao}
+        tms={dados.tms}
+        tmsPossuidos={[...possuidos]}
       />
     </article>
   )

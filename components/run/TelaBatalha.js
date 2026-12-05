@@ -16,6 +16,7 @@ import {
 import EtiquetaTipo from '@/components/EtiquetaTipo'
 import { urlSprite } from '@/lib/pokemon'
 import { impasse } from '@/lib/batalha'
+import { efeitosDoGolpe } from '@/lib/golpes'
 
 const CATEGORIAS = { physical: 'Físico', special: 'Especial', status: 'Status' }
 
@@ -193,6 +194,17 @@ const PainelCombatente = memo(function PainelCombatente({ combatente, time, ativ
           {combatente.tipos.map((t) => (
             <EtiquetaTipo key={t} tipo={t} />
           ))}
+
+          {combatente.carga && (
+            <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-bold text-blue-800">
+              {combatente.invulneravel ? 'fora de alcance' : 'carregando'}
+            </span>
+          )}
+          {combatente.recarga && (
+            <span className="rounded-full bg-orange-100 px-2 py-0.5 text-xs font-bold text-orange-800">
+              recarregando
+            </span>
+          )}
         </div>
         <div className="my-1">
           <BarraHp hp={combatente.hp} hpMax={combatente.hpMax} />
@@ -278,7 +290,13 @@ export default function TelaBatalha({ runId, estadoInicial, runInicial }) {
 
   const jogadorAtivo = estado.jogador[estado.ativoJ]
   const inimigoAtivo = estado.inimigo[estado.ativoI]
-  const emImpasse = estado.fase === 'luta' && impasse(jogadorAtivo, inimigoAtivo)
+  const emImpasse =
+    estado.fase === 'luta' &&
+    !jogadorAtivo.carga &&
+    !jogadorAtivo.recarga &&
+    !inimigoAtivo.carga &&
+    !inimigoAtivo.recarga &&
+    impasse(jogadorAtivo, inimigoAtivo)
   const pendentes = estado.pendentes ?? []
   const golpesPendentes = estado.golpesPendentes ?? []
   // Um golpe por Pokémon de cada vez (a lista de golpes atuais muda a cada escolha).
@@ -351,25 +369,44 @@ export default function TelaBatalha({ runId, estadoInicial, runInicial }) {
               Se preferir, troque de Pokémon.
             </p>
           )}
-          <div className="grid gap-2 sm:grid-cols-2">
-            {jogadorAtivo.golpes.map((g) => (
+          {jogadorAtivo.carga || jogadorAtivo.recarga ? (
+            <div className="rounded-lg border border-blue-300 bg-blue-50 p-3">
+              <p className="mb-2 text-sm font-medium text-blue-900">
+                {jogadorAtivo.recarga
+                  ? `${jogadorAtivo.nome} precisa recarregar e não pode atacar neste turno.`
+                  : `${jogadorAtivo.nome} está carregando um golpe e vai usá-lo agora.`}
+              </p>
               <button
-                key={g.chave}
                 type="button"
-                onClick={() => jogar(g.chave)}
+                onClick={() => jogar(jogadorAtivo.golpes[0].chave)}
                 disabled={isLoading}
-                className="flex items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white px-3 py-3 text-left shadow-sm transition hover:border-red-400 hover:bg-red-50 disabled:opacity-50"
+                className="rounded-lg bg-red-600 px-5 py-2 font-bold text-white hover:bg-red-500 disabled:opacity-50"
               >
-                <span>
-                  <span className="block font-bold text-slate-800">{g.nome}</span>
-                  <span className="text-xs text-slate-500">
-                    {CATEGORIAS[g.categoria] ?? g.categoria} · Poder {g.poder}
-                  </span>
-                </span>
-                <EtiquetaTipo tipo={g.tipo} />
+                Continuar
               </button>
-            ))}
-          </div>
+            </div>
+          ) : (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {jogadorAtivo.golpes.map((g) => (
+                <button
+                  key={g.chave}
+                  type="button"
+                  onClick={() => jogar(g.chave)}
+                  disabled={isLoading}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white px-3 py-3 text-left shadow-sm transition hover:border-red-400 hover:bg-red-50 disabled:opacity-50"
+                >
+                  <span>
+                    <span className="block font-bold text-slate-800">{g.nome}</span>
+                    <span className="text-xs text-slate-500">
+                      {CATEGORIAS[g.categoria] ?? g.categoria} · Poder {g.poder}
+                      {efeitosDoGolpe(g) && <> · {efeitosDoGolpe(g)}</>}
+                    </span>
+                  </span>
+                  <EtiquetaTipo tipo={g.tipo} />
+                </button>
+              ))}
+            </div>
+          )}
 
           {estado.jogador.length >= 2 && (
             <PainelTroca

@@ -94,6 +94,39 @@ export async function salvarItem(chave, preco, valor) {
   return { ok: true }
 }
 
+/* ----------------------------------- TMs ----------------------------------- */
+
+export async function salvarPrecosTms(alteracoes) {
+  const ctx = await admin()
+  if (!ctx) return NEGADO
+
+  const lista = Array.isArray(alteracoes) ? alteracoes : []
+  if (lista.length === 0) return { erro: 'Nenhuma alteração para salvar.' }
+  if (lista.length > 99) return { erro: 'Alterações demais.' }
+  for (const a of lista) {
+    if (inteiro(a?.tm_number, 1, 99) === null || inteiro(a?.price, 0, 1_000_000) === null) {
+      return { erro: 'Dados inválidos (preço inteiro de 0 a 1.000.000).' }
+    }
+  }
+
+  const resultados = await Promise.all(
+    lista.map((a) =>
+      ctx.supabase
+        .from('tm_catalog')
+        .update({ price: Number(a.price) })
+        .eq('tm_number', Number(a.tm_number))
+        .select('tm_number')
+    )
+  )
+  const falha = resultados.find((r) => r.error || !r.data?.length)
+  if (falha) return { erro: falha.error?.message ?? 'Alguma TM não pôde ser salva.' }
+
+  revalidatePath('/admin/tms')
+  revalidatePath('/loja/tms')
+  return { ok: true }
+}
+
+
 /* --------------------------------- Catálogo -------------------------------- */
 
 export async function salvarCatalogo(alteracoes) {

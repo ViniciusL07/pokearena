@@ -19,6 +19,7 @@ import { golpesEquipados, resumirGolpe } from '@/lib/golpes'
 import { prepararFim } from '@/lib/fimRun'
 import { eventoLendarioElegivel } from '@/lib/elite'
 import { TOTAL_POKEMON } from '@/lib/pokemon'
+import { golpesDeTmPossuidos, tmsDoJogador } from '@/lib/tms'
 
 const MAX_GOLPES = 4
 
@@ -531,7 +532,9 @@ export async function escolherGolpe(runId, versao, ownedId, chaveNova, decisao, 
   const dados = await obterPokemonCompleto(dono.pokemon_id)
   if (!dados) return { erro: 'Não foi possível consultar a PokéAPI. Tente de novo.', ...sync }
 
-  const chaves = golpesEquipados(dados.golpes, dono.level, dono.moves).map((g) => g.chave)
+  const extras = golpesDeTmPossuidos(dados.tms, await tmsDoJogador(supabase, user.id))
+
+  const chaves = golpesEquipados(dados.golpes, dono.level, dono.moves, extras).map((g) => g.chave)
   const novaChave = pendente.golpe.chave
   // Sem golpes escolhidos (padrão automático) ou já equipado: nada a gravar.
   const alterar = decisao !== 'ignorar' && chaves.length > 0 && !chaves.includes(novaChave)
@@ -549,7 +552,7 @@ export async function escolherGolpe(runId, versao, ownedId, chaveNova, decisao, 
     novasChaves = chaves.map((c) => (c === String(chaveSubstituida) ? novaChave : c))
   }
 
-  const atuaisNovos = golpesEquipados(dados.golpes, dono.level, novasChaves).map(resumirGolpe)
+  const atuaisNovos = golpesEquipados(dados.golpes, dono.level, novasChaves, extras).map(resumirGolpe)
   const novo = {
     ...estado,
     versao: estado.versao + 1,

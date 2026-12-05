@@ -4,12 +4,14 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { useState } from 'react'
 import EtiquetaTipo from '@/components/EtiquetaTipo'
+import { efeitosDoGolpe } from '@/lib/golpes'
 import { urlSprite } from '@/lib/pokemon'
 
 const ABAS = [
   { chave: 'descricao', rotulo: 'Descrição' },
   { chave: 'habilidades', rotulo: 'Habilidades' },
   { chave: 'golpes', rotulo: 'Golpes por nível' },
+  { chave: 'tms', rotulo: 'Golpes por TM' },
   { chave: 'stats', rotulo: 'Stats' },
   { chave: 'evolucao', rotulo: 'Evolução' },
 ]
@@ -24,6 +26,8 @@ const NOMES_STATS = {
 }
 
 const CATEGORIAS = { physical: 'Físico', special: 'Especial', status: 'Status' }
+
+const rotuloTm = (n) => 'TM' + String(n).padStart(2, '0')
 
 function BarraStat({ chave, valor }) {
   const largura = Math.min(100, (valor / 160) * 100)
@@ -79,7 +83,9 @@ export default function AbasPokemon({
   atualId,
   descricao,
   habilidades,
-  golpes,
+  golpes = [],
+  tms = [],
+  tmsPossuidos = null,
   stats,
   total,
   evolucao,
@@ -107,9 +113,7 @@ export default function AbasPokemon({
       </div>
 
       <div className="p-4">
-        {aba === 'descricao' && (
-          <p className="text-slate-700">{descricao}</p>
-        )}
+        {aba === 'descricao' && <p className="text-slate-700">{descricao}</p>}
 
         {aba === 'habilidades' && (
           <ul className="flex flex-col gap-3">
@@ -129,8 +133,8 @@ export default function AbasPokemon({
           </ul>
         )}
 
-        {aba === 'golpes' && (
-          golpes.length === 0 ? (
+        {aba === 'golpes' &&
+          (golpes.length === 0 ? (
             <p className="text-slate-600">Nenhum golpe por nível registrado (Fire Red).</p>
           ) : (
             <div className="overflow-x-auto">
@@ -141,7 +145,8 @@ export default function AbasPokemon({
                     <th className="py-2 pr-3">Golpe</th>
                     <th className="py-2 pr-3">Tipo</th>
                     <th className="py-2 pr-3">Categoria</th>
-                    <th className="py-2">Poder</th>
+                    <th className="py-2 pr-3">Poder</th>
+                    <th className="py-2">Efeito</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -153,14 +158,58 @@ export default function AbasPokemon({
                         <EtiquetaTipo tipo={g.tipo} />
                       </td>
                       <td className="py-2 pr-3">{CATEGORIAS[g.categoria] ?? g.categoria}</td>
-                      <td className="py-2">{g.poder ?? '—'}</td>
+                      <td className="py-2 pr-3">{g.poder ?? '—'}</td>
+                      <td className="py-2 text-xs text-slate-500">{efeitosDoGolpe(g)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          )
-        )}
+          ))}
+
+        {aba === 'tms' &&
+          (tms.length === 0 ? (
+            <p className="text-slate-600">Nenhuma TM de golpe de dano compatível (Fire Red).</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <p className="mb-2 text-sm text-slate-500">
+                TMs de golpes de dano, vendidas na loja.
+                {tmsPossuidos && ' ✓ = você já comprou.'}
+              </p>
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 text-slate-500">
+                    <th className="py-2 pr-3">TM</th>
+                    <th className="py-2 pr-3">Golpe</th>
+                    <th className="py-2 pr-3">Tipo</th>
+                    <th className="py-2 pr-3">Categoria</th>
+                    <th className="py-2 pr-3">Poder</th>
+                    <th className="py-2 pr-3">Efeito</th>
+                    {tmsPossuidos && <th className="py-2">Você tem</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {tms.map((g) => (
+                    <tr key={g.tm} className="border-b border-slate-100">
+                      <td className="py-2 pr-3 font-bold">{rotuloTm(g.tm)}</td>
+                      <td className="py-2 pr-3">{g.nome}</td>
+                      <td className="py-2 pr-3">
+                        <EtiquetaTipo tipo={g.tipo} />
+                      </td>
+                      <td className="py-2 pr-3">{CATEGORIAS[g.categoria] ?? g.categoria}</td>
+                      <td className="py-2 pr-3">{g.poder}</td>
+                      <td className="py-2 pr-3 text-xs text-slate-500">{efeitosDoGolpe(g)}</td>
+                      {tmsPossuidos && (
+                        <td className="py-2 font-bold text-green-700">
+                          {tmsPossuidos.includes(g.tm) ? '✓' : ''}
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ))}
 
         {aba === 'stats' && (
           <div className="flex flex-col gap-3">
@@ -173,8 +222,8 @@ export default function AbasPokemon({
           </div>
         )}
 
-        {aba === 'evolucao' && (
-          !evolucao || evolucao.filhos.length === 0 ? (
+        {aba === 'evolucao' &&
+          (!evolucao || evolucao.filhos.length === 0 ? (
             <p className="text-slate-600">
               Este Pokémon não possui evolução na primeira geração.
             </p>
@@ -182,8 +231,7 @@ export default function AbasPokemon({
             <div className="flex justify-center overflow-x-auto py-2">
               <NoEvolucao no={evolucao} atualId={atualId} />
             </div>
-          )
-        )}
+          ))}
       </div>
     </div>
   )

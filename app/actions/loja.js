@@ -91,3 +91,60 @@ export async function comprarItem(chave, quantidade) {
   revalidatePath('/loja')
   return { ok: true, dinheiro: perfil.money - total, quantidade: novaQuantidade, gasto: total }
 }
+
+export async function comprarTm(numero) {
+  const { supabase, user } = await getUsuario()
+  if (!user) return { erro: 'Sessão expirada. Entre novamente.' }
+
+  const n = Number(numero)
+  if (!Number.isInteger(n) || n < 1 || n > 99) return { erro: 'TM inválida.' }
+
+  const { data: runs } = await supabase
+    .from('runs')
+    .select('id')
+    .eq('user_id', user.id)
+    .in('status', ['active', 'capture'])
+    .limit(1)
+  if (runs?.length) return { erro: 'A loja só abre fora de uma run. Termine a run atual.' }
+
+  const { data: tm } = await supabase
+    .from('tm_catalog')
+    .select('tm_number, price')
+    .eq('tm_number', n)
+    .maybeSingle()
+  if (!tm) return { erro: 'TM não encontrada.' }
+
+  const { data: jaTem } = await supabase
+    .from('user_tms')
+    .select('tm_number')
+    .eq('user_id', user.id)
+    .eq('tm_number', n)
+    .maybeSingle()
+  if (jaTem) return { erro: 'Você já tem esta TM.' }
+
+  const { data: perfil } = await supabase
+    .from('profiles')
+    .select('money')
+    .eq('id', user.id)
+    .single()
+  if (!perfil) return { erro: 'Perfil não encontrado.' }
+  if (perfil.money < tm.price) return { erro: 'Dinheiro insuficiente.' }
+
+  const { data: debitado } = await supabase
+    .from('profiles')
+    .update({ money: perfil.money - tm.price })
+    .eq('id', user.id)
+    .eq('money', perfil.money)
+    .select('id')
+  if (!debitado?.length) return { erro: 'Seu saldo mudou. Tente novamente.' }
+
+  const { error } = await supabase.from('user_tms').insert({ user_id: user.id, tm_number: n })
+  if (error) {
+    await devolverDinheiro(supabase, user.id, tm.price)
+    return { erro: 'Não foi possível concluir a compra. Seu dinheiro foi devolvido.' }
+  }
+
+  revalidatePath('/loja/tms')
+  revalidatePath('/meus-pokemon')
+  return { ok: true, dinheiro: perfil.money - tm.price, gasto: tm.price }
+}

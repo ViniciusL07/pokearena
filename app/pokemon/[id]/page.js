@@ -1,10 +1,11 @@
 import Image from 'next/image'
-import Link from 'next/link'
+import { Suspense } from 'react'
 import { notFound } from 'next/navigation'
 import AbasPokemon from '@/components/AbasPokemon'
 import EtiquetaTipo from '@/components/EtiquetaTipo'
 import { TOTAL_POKEMON } from '@/lib/pokemon'
 import { obterPokemonCompleto } from '@/lib/pokemonDetalhe'
+import NavegacaoPokemon, { NavegacaoPadrao } from '@/components/NavegacaoPokemon'
 
 export const dynamicParams = false
 
@@ -38,23 +39,9 @@ export default async function PaginaPokemon({ params }) {
 
   return (
     <article className="flex flex-col gap-6">
-      <div className="flex items-center justify-between text-sm">
-        <Link href="/pokedex" className="font-bold text-red-600 hover:underline">
-          ← Pokédex
-        </Link>
-        <div className="flex gap-4">
-          {numero > 1 && (
-            <Link href={`/pokemon/${numero - 1}`} className="text-slate-600 hover:underline">
-              ‹ Anterior
-            </Link>
-          )}
-          {numero < TOTAL_POKEMON && (
-            <Link href={`/pokemon/${numero + 1}`} className="text-slate-600 hover:underline">
-              Próximo ›
-            </Link>
-          )}
-        </div>
-      </div>
+      <Suspense fallback={<NavegacaoPadrao numero={numero} total={TOTAL_POKEMON} />}>
+        <NavegacaoPokemon numero={numero} total={TOTAL_POKEMON} />
+      </Suspense>
 
       <header className="flex flex-col items-center gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:flex-row">
         <Image
@@ -93,6 +80,7 @@ export default async function PaginaPokemon({ params }) {
         stats={pokemon.stats}
         total={pokemon.total}
         evolucao={pokemon.evolucao}
+        tms={pokemon.tms}
       />
     </article>
   )
