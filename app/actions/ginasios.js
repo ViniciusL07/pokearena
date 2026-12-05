@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { getUsuario } from '@/lib/auth'
 import { getConfig } from '@/lib/config'
+import { contarInsignias, idsLendarios, nivelElite, temLendario } from '@/lib/elite'
 import { limitar, montarLutaTreinador, montarTimeJogador } from '@/lib/runs'
 
 const SESSAO_EXPIRADA = 'Sessão expirada. Entre novamente.'
@@ -20,12 +21,10 @@ function treinadoresValidos(lista) {
   )
 }
 
-export async function iniciarGinasio(gymId, timeId) {
+// tipo: 'gym' (gymId obrigatório) ou 'elite4' (usa a linha kind 'elite4').
+async function iniciarDesafio(tipo, gymId, timeId) {
   const { supabase, user } = await getUsuario()
   if (!user) return { erro: SESSAO_EXPIRADA }
-
-  const id = Number(gymId)
-  if (!Number.isInteger(id)) return { erro: 'Ginásio inválido.' }
 
   const { data: existente } = await supabase
     .from('runs')
@@ -35,16 +34,21 @@ export async function iniciarGinasio(gymId, timeId) {
     .limit(1)
   if (existente?.length) return { erro: 'Você já tem uma run em andamento.' }
 
-  const { data: gym } = await supabase
-    .from('gyms')
-    .select('id, kind, name, synergy_required, trainers')
-    .eq('id', id)
-    .maybeSingle()
-  if (!gym || gym.kind !== 'gym') return { erro: 'Ginásio não encontrado.' }
-
+  let consulta = supabase.from('gyms').select('id, kind, name, synergy_required, trainers')
+  if (tipo === 'elite4') {
+    consulta = consulta.eq('kind', 'elite4').order('id', { ascending: true }).limit(1)
+  } else {
+    const id = Number(gymId)
+    if (!Number.isInteger(id)) return { erro: 'Ginásio inválido.' }
+    consulta = consulta.eq('id', id)
+  }
+  const { data: gym } = await consulta.maybeSingle()
+  if (!gym || gym.kind !== tipo) {
+    return { erro: tipo === 'elite4' ? 'Elite 4 não encontrada.' : 'Ginásio não encontrado.' }
+  }
 
   if (!treinadoresValidos(gym.trainers)) {
-    return { erro: 'Os treinadores deste ginásio estão mal configurados. Avise um administrador.' }
+    return { erro: 'Os treinadores deste desafio estão mal configurados. Avise um administrador.' }
   }
 
   const { data: time } = await supabase
@@ -60,24 +64,31 @@ export async function iniciarGinasio(gymId, timeId) {
     }
   }
 
-  const { data: anterior } = await supabase
-    .from('gyms')
-    .select('id, name, badge_name')
-    .eq('kind', 'gym')
-    .lt('id', gym.id)
-    .order('id', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-  if (anterior) {
-    const { data: tem } = await supabase
-      .from('user_badges')
-      .select('gym_id')
-      .eq('user_id', user.id)
-      .eq('gym_id', anterior.id)
+  if (tipo === 'elite4') {
+    const { total, conquistadas } = await contarInsignias(supabase, user.id)
+    if (total === 0 || conquistadas < total) {
+      return { erro: `A Elite 4 exige todas as insígnias (você tem ${conquistadas}/${total}).` }
+    }
+  } else {
+    const { data: anterior } = await supabase
+      .from('gyms')
+      .select('id, name, badge_name')
+      .eq('kind', 'gym')
+      .lt('id', gym.id)
+      .order('id', { ascending: false })
+      .limit(1)
       .maybeSingle()
-    if (!tem) {
-      return {
-        erro: `Você precisa da insígnia ${anterior.badge_name || anterior.name} antes de desafiar ${gym.name}.`,
+    if (anterior) {
+      const { data: tem } = await supabase
+        .from('user_badges')
+        .select('gym_id')
+        .eq('user_id', user.id)
+        .eq('gym_id', anterior.id)
+        .maybeSingle()
+      if (!tem) {
+        return {
+          erro: `Você precisa da insígnia ${anterior.badge_name || anterior.name} antes de desafiar ${gym.name}.`,
+        }
       }
     }
   }
@@ -94,7 +105,18 @@ export async function iniciarGinasio(gymId, timeId) {
     const cfg = await getConfig()
     const jogador = await montarTimeJogador(supabase, user.id, ids)
     const maior = Math.max(...jogador.map((p) => p.nivel))
-    const nivel = limitar(Math.round(maior + cfg.gym_level_offset), 1, cfg.max_level)
+
+    let nivel
+    if (tipo === 'elite4') {
+      const lendarios = await idsLendarios(supabase)
+      const comLendario = temLendario(
+        jogador.map((p) => p.pokemonId),
+        lendarios
+      )
+      nivel = nivelElite(maior, cfg, comLendario)
+    } else {
+      nivel = limitar(Math.round(maior + cfg.gym_level_offset), 1, cfg.max_level)
+    }
 
     const luta = await montarLutaTreinador({
       jogador,
@@ -116,7 +138,7 @@ export async function iniciarGinasio(gymId, timeId) {
     const { error } = await supabase.from('runs').insert({
       user_id: user.id,
       team_id: time.id,
-      kind: 'gym',
+      kind: tipo,
       gym_id: gym.id,
       status: 'active',
       npc_index: 0,
@@ -135,5 +157,14 @@ export async function iniciarGinasio(gymId, timeId) {
   }
 
   revalidatePath('/run')
+  revalidatePath('/elite-quatro')
   return { ok: true }
+}
+
+export async function iniciarGinasio(gymId, timeId) {
+  return iniciarDesafio('gym', gymId, timeId)
+}
+
+export async function iniciarEliteQuatro(timeId) {
+  return iniciarDesafio('elite4', null, timeId)
 }

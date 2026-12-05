@@ -13,6 +13,7 @@ export default function EditorTime({
   pokemon,
   membrosIniciais,
   sinergiaInicial = 0,
+  perdaPorTroca = 0,
 }) {
   const [nome, setNome] = useState(nomeInicial)
   const [membros, setMembros] = useState(membrosIniciais)
@@ -25,10 +26,11 @@ export default function EditorTime({
   const disponiveis = pokemon.filter((p) => !membros.includes(p.id))
   const cheio = membros.length >= MAX_MEMBROS
 
-  // Mudou QUAIS Pokémon formam o time (reordenar não conta).
-  const conjuntoMudou =
-    membros.length !== salvos.length || membros.some((m) => !salvos.includes(m))
-  const vaiZerar = sinergia > 0 && conjuntoMudou
+  // Pokémon do último time salvo que saíram da formação (reordenar ou só adicionar não custa nada).
+  const removidos = salvos.filter((m) => !membros.includes(m)).length
+  const perda = Math.min(sinergia, removidos * perdaPorTroca)
+  const vaiPerder = perda > 0
+  const sinergiaDepois = Math.round((sinergia - perda) * 100) / 100
 
   function adicionar(id) {
     setMensagem(null)
@@ -70,9 +72,9 @@ export default function EditorTime({
 
   async function salvarTime() {
     if (
-      vaiZerar &&
+      vaiPerder &&
       !window.confirm(
-        `Este time tem ${sinergia} ponto(s) de sinergia, que serão zerados ao trocar os Pokémon. Salvar mesmo assim?`
+        `Este time tem ${sinergia} de sinergia. Salvando assim ela cai ${perda} e fica em ${sinergiaDepois}. Salvar mesmo assim?`
       )
     ) {
       return
@@ -85,12 +87,14 @@ export default function EditorTime({
       if (r?.erro) {
         setMensagem({ tipo: 'erro', texto: r.erro })
       } else {
-        const zerou = r.zerou && sinergia > 0
         setSalvos(membros)
-        if (r.zerou) setSinergia(0)
+        if (typeof r.sinergia === 'number') setSinergia(r.sinergia)
         setMensagem({
           tipo: 'ok',
-          texto: zerou ? 'Time salvo! A sinergia do time foi zerada.' : 'Time salvo!',
+          texto:
+            r.perdeu > 0
+              ? `Time salvo! A sinergia caiu ${r.perdeu} e agora é ${r.sinergia}.`
+              : 'Time salvo!',
         })
       }
     } catch {
@@ -132,12 +136,12 @@ export default function EditorTime({
           <p
             className={
               'mb-3 rounded-md px-3 py-2 text-sm ' +
-              (vaiZerar ? 'bg-yellow-50 text-yellow-900' : 'bg-pink-50 text-pink-800')
+              (vaiPerder ? 'bg-yellow-50 text-yellow-900' : 'bg-pink-50 text-pink-800')
             }
           >
-            {vaiZerar
-              ? `Atenção: este time tem ${sinergia} ponto(s) de sinergia. Se você salvar com Pokémon diferentes, a sinergia volta a zero.`
-              : `Sinergia do time: ${sinergia}. Trocar um Pokémon do time zera esse valor (só mudar a ordem não zera).`}
+            {vaiPerder
+              ? `Atenção: este time tem ${sinergia} de sinergia. Com esta formação ela cai ${perda} e fica em ${sinergiaDepois} (−${perdaPorTroca} por Pokémon removido ou trocado).`
+              : `Sinergia do time: ${sinergia}. Cada Pokémon removido ou trocado tira ${perdaPorTroca} (reordenar e só adicionar não custam nada).`}
           </p>
         )}
 

@@ -64,7 +64,7 @@ export default async function PaginaTimes() {
     <div>
       <h1 className="mb-4 text-3xl font-extrabold text-red-600">Times</h1>
       <p className="mb-4 text-sm text-slate-600">
-        A sinergia sobe ao derrotar o chefe de uma run com 6 Pokémon e volta a zero se você trocar um Pokémon do time.
+        A sinergia sobe ao derrotar o chefe de uma run com 6 Pokémon e cai {cfg.synergy_loss_per_swap ?? 2} para cada Pokémon removido ou trocado do time.
       </p>
       <FormularioNovoTime />
 

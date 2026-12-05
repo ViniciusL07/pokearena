@@ -12,7 +12,7 @@ export default async function PaginaIniciar() {
     .from('owned_pokemon')
     .select('id', { count: 'exact', head: true })
     .eq('user_id', user.id)
-  if (count > 0) redirect('/meus-pokemon')
+  if (count > 0) redirect('/run')
 
   const nivelInicial = await getNumero('starter_level')
   return <EscolherInicial nivelInicial={nivelInicial} />

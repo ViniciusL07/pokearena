@@ -262,13 +262,16 @@ export default function TelaBatalha({ runId, estadoInicial, runInicial }) {
   async function encerrar() {
     if (!window.confirm('Encerrar a run sem capturar os Pokémon derrotados?')) return
     const r = await chamar(() => finalizarRun(runId))
-    if (r?.ok) router.refresh()
+    if (r?.ok) {
+      router.push(r.zerado ? '/jogo-zerado' : '/run')
+      router.refresh()
+    }
   }
 
   async function concluirGinasio() {
     const r = await chamar(() => finalizarRun(runId))
     if (r?.ok) {
-      router.push('/ginasios')
+      router.push(run.kind === 'elite4' ? '/elite-quatro' : '/ginasios')
       router.refresh()
     }
   }
@@ -298,6 +301,12 @@ export default function TelaBatalha({ runId, estadoInicial, runInicial }) {
           {run.candy_key && <span className="ml-2 rounded-full bg-pink-100 px-2 py-0.5 text-xs font-bold text-pink-700">doce ativo</span>}
         </p>
       </div>
+
+      {estado.eventoLendario && estado.fase === 'luta' && (
+        <p className="rounded-md bg-purple-50 px-3 py-2 text-sm font-bold text-purple-800">
+          ★ Evento lendário: o chefe trouxe um Pokémon lendário! Ele pode ser capturado depois.
+        </p>
+      )}
 
       {/* Campo de batalha */}
       <div className="grid gap-3 md:grid-cols-2">
@@ -483,14 +492,14 @@ export default function TelaBatalha({ runId, estadoInicial, runInicial }) {
               ))}
             </ul>
           )}
-          {run.kind === 'gym' ? (
+          {run.kind !== 'normal' ? (
             <button
               type="button"
               onClick={concluirGinasio}
               disabled={isLoading}
               className="rounded-lg bg-red-600 px-5 py-2.5 font-bold text-white hover:bg-red-500 disabled:opacity-50"
             >
-              Concluir e voltar aos ginásios
+              {run.kind === 'elite4' ? 'Concluir e voltar à Elite 4' : 'Concluir e voltar aos ginásios'}
             </button>
           ) : (
             <div className="flex flex-wrap items-center gap-3">

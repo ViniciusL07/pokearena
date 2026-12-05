@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import EditorTime from '@/components/EditorTime'
 import { exigirInicial } from '@/lib/jogo'
 import { listarPokemon, nomeBonito } from '@/lib/pokemon'
+import { getConfig } from '@/lib/config'
 
 export const metadata = { title: 'Editar time | PokéArena' }
 
@@ -18,7 +19,7 @@ export default async function PaginaTime({ params }) {
     .maybeSingle()
   if (!time) notFound()
 
-  const [{ data: membros }, { data: donos }, lista] = await Promise.all([
+  const [{ data: membros }, { data: donos }, lista, cfg] = await Promise.all([
     supabase
       .from('team_members')
       .select('owned_pokemon_id, position')
@@ -30,6 +31,7 @@ export default async function PaginaTime({ params }) {
       .eq('user_id', user.id)
       .order('level', { ascending: false }),
     listarPokemon(),
+    getConfig(),
   ])
 
   const nomes = Object.fromEntries(lista.map((p) => [p.id, p.nome]))
@@ -52,6 +54,7 @@ export default async function PaginaTime({ params }) {
         pokemon={pokemon}
         membrosIniciais={(membros ?? []).map((m) => String(m.owned_pokemon_id))}
         sinergiaInicial={time.synergy_points}
+        perdaPorTroca={cfg.synergy_loss_per_swap ?? 2}
       />
     </div>
   )

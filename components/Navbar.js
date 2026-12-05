@@ -18,6 +18,7 @@ const LINKS_LOGADO = [
   { href: '/run', rotulo: 'Run' },
   { href: '/loja', rotulo: 'Loja' },
   { href: '/ginasios', rotulo: 'Ginásios' },
+  { href: '/elite-quatro', rotulo: 'Elite 4' },
   { href: '/ranking', rotulo: 'Ranking' },
 ]
 

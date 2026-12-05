@@ -17,6 +17,8 @@ import {
 } from '@/lib/runs'
 import { golpesEquipados, resumirGolpe } from '@/lib/golpes'
 import { prepararFim } from '@/lib/fimRun'
+import { eventoLendarioElegivel } from '@/lib/elite'
+import { TOTAL_POKEMON } from '@/lib/pokemon'
 
 const MAX_GOLPES = 4
 
@@ -116,7 +118,7 @@ export async function iniciarRun(timeId, chaveDoce) {
 
   const { data: time } = await supabase
     .from('teams')
-    .select('id')
+    .select('id, synergy_points')
     .eq('id', timeId)
     .eq('user_id', user.id)
     .maybeSingle()
@@ -153,6 +155,10 @@ export async function iniciarRun(timeId, chaveDoce) {
     const nivelBase = limitar(Math.round(maior + cfg.npc_level_offset), 1, cfg.max_level)
     const totalNpcs = Math.max(1, Math.round(cfg.npcs_per_run))
 
+    // Evento lendário: todas as insígnias + sinergia máxima do time, e o sorteio de legendary_event_chance %.
+    const elegivel = await eventoLendarioElegivel(supabase, user.id, time.synergy_points, cfg)
+    const evento = elegivel && Math.random() * 100 < Number(cfg.legendary_event_chance ?? 0)
+
     const luta = await montarLuta({
       supabase,
       userId: user.id,
@@ -161,6 +167,7 @@ export async function iniciarRun(timeId, chaveDoce) {
       totalNpcs,
       nivelBase,
       cfg,
+      eventoLendario: evento,
     })
 
     const estado = {
@@ -185,7 +192,7 @@ export async function iniciarRun(timeId, chaveDoce) {
         total_npcs: totalNpcs,
         base_level: nivelBase,
         candy_key: doce?.chave ?? null,
-        legendary_event: false,
+        legendary_event: evento,
         xp_earned: 0,
         money_earned: 0,
         defeated: [],
@@ -392,7 +399,7 @@ export async function proximoNpc(runId, versao) {
     const cfg = await getConfig()
     const jogador = await montarTimeJogador(supabase, user.id, run.state.membros)
 
-    if (run.kind === 'gym') {
+    if (run.kind !== 'normal') {
       const treinador = run.state.treinadores?.[indice]
       if (!treinador) throw new Error('Treinador não encontrado neste ginásio.')
       luta = await montarLutaTreinador({ jogador, treinador, nivel: run.base_level })
@@ -405,6 +412,7 @@ export async function proximoNpc(runId, versao) {
         totalNpcs: run.total_npcs,
         nivelBase: run.base_level,
         cfg,
+        eventoLendario: run.legendary_event,
       })
     }
   } catch (e) {
@@ -624,6 +632,12 @@ export async function finalizarRun(runId) {
   if (error) return { erro: error.message }
   if (!data?.length) return { erro: 'Esta run já foi encerrada.' }
 
+  // Com os 151 na Pokédex, o cliente mostra a tela de "Jogo zerado".
+  const { count } = await supabase
+    .from('pokedex_entries')
+    .select('pokemon_id', { count: 'exact', head: true })
+    .eq('user_id', user.id)
+
   revalidatePath('/run')
-  return { ok: true }
+  return { ok: true, zerado: (count ?? 0) >= TOTAL_POKEMON }
 }

@@ -136,7 +136,7 @@ export default function PainelCaptura({
       if (r?.erro) {
         setMensagem({ tipo: 'erro', texto: r.erro })
       } else {
-        router.push('/run')
+        router.push(r.zerado ? '/jogo-zerado' : '/run')
         router.refresh()
       }
     } catch {

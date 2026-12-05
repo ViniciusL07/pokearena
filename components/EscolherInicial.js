@@ -34,7 +34,7 @@ export default function EscolherInicial({ nivelInicial }) {
         return
       }
       // Sucesso: o botão continua desabilitado enquanto navega.
-      router.push('/meus-pokemon')
+      router.push('/run')
       router.refresh()
     } catch {
       setErro('Falha de conexão. Tente novamente.')

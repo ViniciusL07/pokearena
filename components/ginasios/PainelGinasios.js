@@ -128,8 +128,8 @@ export default function PainelGinasios({
           </p>
           <BarraSinergia valor={sinergia} maximo={sinergiaMax} />
           <p className="mt-2 text-xs text-slate-500">
-            Derrotar o chefe de uma run com time de 6 dá +{sinergiaPorRun}. Trocar um Pokémon do
-            time zera a sinergia. Ela não é gasta: é só o requisito do ginásio.
+            Derrotar o chefe de uma run com time de 6 dá +{sinergiaPorRun}. Remover ou trocar um Pokémon do 
+            time reduz a sinergia. Ela não é gasta: é só o requisito do ginásio.
           </p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">

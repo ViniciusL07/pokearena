@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { getUsuario } from '@/lib/auth'
+import { getConfig } from '@/lib/config'
 
 const MAX_MEMBROS = 6
 
@@ -81,6 +82,7 @@ export async function excluirTime(timeId) {
 }
 
 // Define a formação inteira: ordem da lista = posição 1..n.
+// Cada Pokémon removido ou trocado tira synergy_loss_per_swap de sinergia (mínimo 0).
 export async function definirMembros(timeId, ownedIds) {
   const { supabase, user } = await getUsuario()
   if (!user) return { erro: 'Sessão expirada. Entre novamente.' }
@@ -91,7 +93,7 @@ export async function definirMembros(timeId, ownedIds) {
 
   const { data: time } = await supabase
     .from('teams')
-    .select('id')
+    .select('id, synergy_points')
     .eq('id', timeId)
     .eq('user_id', user.id)
     .maybeSingle()
@@ -134,18 +136,29 @@ export async function definirMembros(timeId, ownedIds) {
     }
   }
 
-  // Mudou quais Pokémon formam o time (reordenar não conta): a sinergia volta a zero.
-  const antes = new Set((antigos ?? []).map((a) => String(a.owned_pokemon_id)))
-  const mudou = antes.size !== lista.length || lista.some((id) => !antes.has(id))
-  if (mudou) {
-    await supabase
-      .from('teams')
-      .update({ synergy_points: 0 })
-      .eq('id', timeId)
-      .eq('user_id', user.id)
+  // Pokémon que estavam no time e saíram (reordenar ou só adicionar não conta).
+  const removidos = (antigos ?? []).filter(
+    (a) => !lista.includes(String(a.owned_pokemon_id))
+  ).length
+  const atual = Number(time.synergy_points ?? 0)
+  let sinergia = atual
+  let perdeu = 0
+
+  if (removidos > 0 && atual > 0) {
+    const cfg = await getConfig()
+    const perda = Number(cfg.synergy_loss_per_swap ?? 2)
+    sinergia = Math.max(0, Math.round((atual - removidos * perda) * 100) / 100)
+    perdeu = Math.round((atual - sinergia) * 100) / 100
+    if (perdeu > 0) {
+      await supabase
+        .from('teams')
+        .update({ synergy_points: sinergia })
+        .eq('id', timeId)
+        .eq('user_id', user.id)
+    }
   }
 
   revalidatePath('/times')
   revalidatePath(`/times/${timeId}`)
-  return { ok: true, zerou: mudou }
+  return { ok: true, perdeu, sinergia }
 }

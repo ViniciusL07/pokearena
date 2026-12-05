@@ -1,5 +1,6 @@
 export default function BarraSinergia({ valor, maximo }) {
-  const pct = maximo > 0 ? Math.min(100, (valor / maximo) * 100) : 0
+  const v = Number(valor) || 0
+  const pct = maximo > 0 ? Math.min(100, (v / maximo) * 100) : 0
 
   return (
     <div className="w-full">
@@ -7,7 +8,7 @@ export default function BarraSinergia({ valor, maximo }) {
         <div className="h-full rounded-full bg-pink-500" style={{ width: `${pct}%` }} />
       </div>
       <p className="mt-1 text-xs text-slate-500">
-        Sinergia {valor}/{maximo}
+        Sinergia {v.toLocaleString('pt-BR')}/{maximo}
       </p>
     </div>
   )

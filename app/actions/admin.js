@@ -267,9 +267,9 @@ export async function darDinheiro(quantidade) {
 
   const novo = Math.min(2_000_000_000, perfil.money + q)
   const { error } = await ctx.supabase
-    .from('teams')
-    .update({ synergy_points: v })
-    .eq('user_id', ctx.user.id)
+    .from('profiles')
+    .update({ money: novo })
+    .eq('id', ctx.user.id)
   if (error) return { erro: error.message }
 
   revalidatePath('/admin/testes')
