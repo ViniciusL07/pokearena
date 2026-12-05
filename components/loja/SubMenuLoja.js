@@ -5,7 +5,8 @@ import { usePathname } from 'next/navigation'
 
 const ABAS = [
   { href: '/loja', rotulo: 'Bolas e doces' },
-  { href: '/loja/tms', rotulo: 'TMs' },
+  { href: '/loja/tms', rotulo: 'TMs e HMs' },
+  { href: '/loja/tutores', rotulo: 'Move Tutors' },
 ]
 
 export default function SubMenuLoja() {

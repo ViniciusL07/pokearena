@@ -3,8 +3,8 @@
 import { useState } from 'react'
 import { salvarPrecosTms } from '@/app/actions/admin'
 import MensagemAdmin from '@/components/admin/MensagemAdmin'
+import { rotuloTm } from '@/lib/golpes'
 
-const rotuloTm = (n) => 'TM' + String(n).padStart(2, '0')
 
 function mapaOriginal(linhas) {
   return Object.fromEntries(linhas.map((l) => [l.tm, String(l.preco)]))

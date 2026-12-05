@@ -20,6 +20,7 @@ import { prepararFim } from '@/lib/fimRun'
 import { eventoLendarioElegivel } from '@/lib/elite'
 import { TOTAL_POKEMON } from '@/lib/pokemon'
 import { golpesDeTmPossuidos, tmsDoJogador } from '@/lib/tms'
+import { statusDe } from '@/lib/status'
 
 const MAX_GOLPES = 4
 
@@ -242,6 +243,7 @@ export async function executarTurno(runId, versao, chaveGolpe) {
   const turno = simularTurno(run.state, String(chaveGolpe), {
     chanceMelhor: cfgBatalha.npc_best_move_chance,
     esforco,
+    status: statusDe(cfgBatalha),
   })
   if (turno.erro) return { erro: turno.erro, ...sync }
 
@@ -344,6 +346,7 @@ export async function trocarPokemon(runId, versao, indice) {
   const troca = simularTroca(run.state, indice, {
     chanceMelhor: cfgBatalha.npc_best_move_chance,
     esforco,
+    status: statusDe(cfgBatalha),
   })
   if (troca.erro) return { erro: troca.erro, ...sync }
 
@@ -420,7 +423,14 @@ export async function proximoNpc(runId, versao) {
     return { erro: e.message || 'Não foi possível preparar a próxima luta.', ...sync }
   }
 
-  const novo = { ...run.state, ...luta, versao: run.state.versao + 1, premio: null }
+  const novo = {
+    ...run.state,
+    ...luta,
+    versao: run.state.versao + 1,
+    premio: null,
+    passos: [],
+    animar: false,
+  }
   const salvo = await salvarRun(supabase, user.id, run, { state: novo, npc_index: indice })
   if (salvo.erro) return { erro: salvo.erro, ...sync }
   if (salvo.conflito) return respostaConflito(supabase, user.id, run.id)

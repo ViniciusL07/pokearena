@@ -6,6 +6,7 @@ const SECOES = [
   { href: '/admin/itens', titulo: 'Itens', texto: 'Preço e valor das bolas e doces.' },
   { href: '/admin/catalogo', titulo: 'Catálogo', texto: 'Raridade e dificuldade de captura dos 151.' },
   { href: '/admin/tms', titulo: 'TMs', texto: 'Preço de cada TM vendida na loja.' },
+  { href: '/admin/tutores', titulo: 'Tutores', texto: 'Preço e requisitos (Pokédex e insígnias) dos Move Tutors.' },
   { href: '/admin/ginasios', titulo: 'Ginásios', texto: 'Nome, tipo, sinergia e treinadores (JSON).' },
   { href: '/admin/testes', titulo: 'Ferramentas de teste', texto: 'Dinheiro, sinergia, níveis, Pokémon e insígnias.' },
 ]

@@ -104,7 +104,7 @@ export async function salvarPrecosTms(alteracoes) {
   if (lista.length === 0) return { erro: 'Nenhuma alteração para salvar.' }
   if (lista.length > 99) return { erro: 'Alterações demais.' }
   for (const a of lista) {
-    if (inteiro(a?.tm_number, 1, 99) === null || inteiro(a?.price, 0, 1_000_000) === null) {
+    if (inteiro(a?.tm_number, 1, 200) === null || inteiro(a?.price, 0, 1_000_000) === null) {
       return { erro: 'Dados inválidos (preço inteiro de 0 a 1.000.000).' }
     }
   }
@@ -123,6 +123,47 @@ export async function salvarPrecosTms(alteracoes) {
 
   revalidatePath('/admin/tms')
   revalidatePath('/loja/tms')
+  return { ok: true }
+}
+
+/* --------------------------------- Tutores --------------------------------- */
+
+export async function salvarTutores(alteracoes) {
+  const ctx = await admin()
+  if (!ctx) return NEGADO
+
+  const lista = Array.isArray(alteracoes) ? alteracoes : []
+  if (lista.length === 0) return { erro: 'Nenhuma alteração para salvar.' }
+  if (lista.length > 100) return { erro: 'Alterações demais.' }
+  for (const a of lista) {
+    if (
+      !a?.move_key ||
+      inteiro(a.price, 0, 1_000_000) === null ||
+      inteiro(a.min_species, 0, TOTAL_POKEMON) === null ||
+      inteiro(a.min_badges, 0, 99) === null
+    ) {
+      return { erro: 'Dados inválidos (preço, espécies e insígnias devem ser inteiros).' }
+    }
+  }
+
+  const resultados = await Promise.all(
+    lista.map((a) =>
+      ctx.supabase
+        .from('tutor_catalog')
+        .update({
+          price: Number(a.price),
+          min_species: Number(a.min_species),
+          min_badges: Number(a.min_badges),
+        })
+        .eq('move_key', String(a.move_key))
+        .select('move_key')
+    )
+  )
+  const falha = resultados.find((r) => r.error || !r.data?.length)
+  if (falha) return { erro: falha.error?.message ?? 'Algum golpe não pôde ser salvo.' }
+
+  revalidatePath('/admin/tutores')
+  revalidatePath('/loja/tutores')
   return { ok: true }
 }
 

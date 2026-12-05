@@ -9,6 +9,7 @@ const ABAS = [
   { href: '/admin/itens', rotulo: 'Itens' },
   { href: '/admin/catalogo', rotulo: 'Catálogo' },
   { href: '/admin/tms', rotulo: 'TMs' },
+  { href: '/admin/tutores', rotulo: 'Tutores' },
   { href: '/admin/ginasios', rotulo: 'Ginásios' },
   { href: '/admin/testes', rotulo: 'Ferramentas de teste' },
 ]

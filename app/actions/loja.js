@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { getUsuario } from '@/lib/auth'
+import { contarInsignias } from '@/lib/elite'
 
 // Limite técnico por compra (não é um número de balanceamento do jogo).
 const MAX_POR_COMPRA = 99
@@ -97,7 +98,7 @@ export async function comprarTm(numero) {
   if (!user) return { erro: 'Sessão expirada. Entre novamente.' }
 
   const n = Number(numero)
-  if (!Number.isInteger(n) || n < 1 || n > 99) return { erro: 'TM inválida.' }
+  if (!Number.isInteger(n) || n < 1 || n > 200) return { erro: 'TM inválida.' }
 
   const { data: runs } = await supabase
     .from('runs')
@@ -147,4 +148,75 @@ export async function comprarTm(numero) {
   revalidatePath('/loja/tms')
   revalidatePath('/meus-pokemon')
   return { ok: true, dinheiro: perfil.money - tm.price, gasto: tm.price }
+}
+
+// Move Tutor: compra única, com requisitos (espécies na Pokédex e insígnias) lidos de tutor_catalog.
+export async function comprarTutor(chave) {
+  const { supabase, user } = await getUsuario()
+  if (!user) return { erro: 'Sessão expirada. Entre novamente.' }
+
+  const { data: runs } = await supabase
+    .from('runs')
+    .select('id')
+    .eq('user_id', user.id)
+    .in('status', ['active', 'capture'])
+    .limit(1)
+  if (runs?.length) return { erro: 'A loja só abre fora de uma run. Termine a run atual.' }
+
+  const { data: tutor } = await supabase
+    .from('tutor_catalog')
+    .select('move_key, price, min_species, min_badges')
+    .eq('move_key', String(chave))
+    .maybeSingle()
+  if (!tutor) return { erro: 'Golpe de tutor não encontrado.' }
+
+  const { data: jaTem } = await supabase
+    .from('user_tutors')
+    .select('move_key')
+    .eq('user_id', user.id)
+    .eq('move_key', tutor.move_key)
+    .maybeSingle()
+  if (jaTem) return { erro: 'Você já aprendeu este golpe de tutor.' }
+
+  const [{ count: especies }, insignias] = await Promise.all([
+    supabase
+      .from('pokedex_entries')
+      .select('pokemon_id', { count: 'exact', head: true })
+      .eq('user_id', user.id),
+    contarInsignias(supabase, user.id),
+  ])
+  if ((especies ?? 0) < tutor.min_species) {
+    return { erro: `Exige ${tutor.min_species} espécies na Pokédex (você tem ${especies ?? 0}).` }
+  }
+  if (insignias.conquistadas < tutor.min_badges) {
+    return { erro: `Exige ${tutor.min_badges} insígnias (você tem ${insignias.conquistadas}).` }
+  }
+
+  const { data: perfil } = await supabase
+    .from('profiles')
+    .select('money')
+    .eq('id', user.id)
+    .single()
+  if (!perfil) return { erro: 'Perfil não encontrado.' }
+  if (perfil.money < tutor.price) return { erro: 'Dinheiro insuficiente.' }
+
+  const { data: debitado } = await supabase
+    .from('profiles')
+    .update({ money: perfil.money - tutor.price })
+    .eq('id', user.id)
+    .eq('money', perfil.money)
+    .select('id')
+  if (!debitado?.length) return { erro: 'Seu saldo mudou. Tente novamente.' }
+
+  const { error } = await supabase
+    .from('user_tutors')
+    .insert({ user_id: user.id, move_key: tutor.move_key })
+  if (error) {
+    await devolverDinheiro(supabase, user.id, tutor.price)
+    return { erro: 'Não foi possível concluir a compra. Seu dinheiro foi devolvido.' }
+  }
+
+  revalidatePath('/loja/tutores')
+  revalidatePath('/meus-pokemon')
+  return { ok: true, dinheiro: perfil.money - tutor.price, gasto: tutor.price }
 }

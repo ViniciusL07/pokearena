@@ -4,11 +4,11 @@ import Link from 'next/link'
 import { memo, useCallback, useMemo, useState } from 'react'
 import { comprarTm } from '@/app/actions/loja'
 import EtiquetaTipo from '@/components/EtiquetaTipo'
-import { efeitosDoGolpe } from '@/lib/golpes'
+import { efeitosDoGolpe, rotuloTm } from '@/lib/golpes'
 import { TIPOS } from '@/lib/tipos'
 
 const CATEGORIAS = { physical: 'Físico', special: 'Especial', status: 'Status' }
-const rotuloTm = (n) => 'TM' + String(n).padStart(2, '0')
+
 
 const CartaoTm = memo(function CartaoTm({ tm, possui, dinheiro, desabilitado, aoComprar }) {
   const semDinheiro = tm.preco > dinheiro
@@ -29,7 +29,7 @@ const CartaoTm = memo(function CartaoTm({ tm, possui, dinheiro, desabilitado, ao
         <EtiquetaTipo tipo={tm.tipo} />
       </div>
       <p className="text-sm text-slate-600">
-        {CATEGORIAS[tm.categoria] ?? tm.categoria} · Poder {tm.poder}
+        {CATEGORIAS[tm.categoria] ?? tm.categoria} · {tm.poder != null ? `Poder ${tm.poder}` : 'Status'}
         {efeitos && <span className="block text-xs text-slate-500">{efeitos}</span>}
       </p>
       {possui ? (

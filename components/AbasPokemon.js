@@ -4,14 +4,15 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { useState } from 'react'
 import EtiquetaTipo from '@/components/EtiquetaTipo'
-import { efeitosDoGolpe } from '@/lib/golpes'
+import { chaveTutor, efeitosDoGolpe, rotuloTm } from '@/lib/golpes'
 import { urlSprite } from '@/lib/pokemon'
 
 const ABAS = [
   { chave: 'descricao', rotulo: 'Descrição' },
   { chave: 'habilidades', rotulo: 'Habilidades' },
   { chave: 'golpes', rotulo: 'Golpes por nível' },
-  { chave: 'tms', rotulo: 'Golpes por TM' },
+  { chave: 'tms', rotulo: 'Golpes por TM/HM' },
+  { chave: 'tutor', rotulo: 'Move Tutors' },
   { chave: 'stats', rotulo: 'Stats' },
   { chave: 'evolucao', rotulo: 'Evolução' },
 ]
@@ -26,8 +27,6 @@ const NOMES_STATS = {
 }
 
 const CATEGORIAS = { physical: 'Físico', special: 'Especial', status: 'Status' }
-
-const rotuloTm = (n) => 'TM' + String(n).padStart(2, '0')
 
 function BarraStat({ chave, valor }) {
   const largura = Math.min(100, (valor / 160) * 100)
@@ -79,6 +78,52 @@ function NoEvolucao({ no, atualId }) {
   )
 }
 
+// Tabela de golpes comprados na loja (TM/HM ou Move Tutor).
+function TabelaExtras({ itens, possuidos, tutor }) {
+  return (
+    <div className="overflow-x-auto">
+      <p className="mb-2 text-sm text-slate-500">
+        {tutor
+          ? 'Golpes de Move Tutor, vendidos na loja (exigem espécies na Pokédex e insígnias).'
+          : 'TMs e HMs, vendidos na loja.'}
+        {possuidos && ' ✓ = você já comprou.'}
+      </p>
+      <table className="w-full text-left text-sm">
+        <thead>
+          <tr className="border-b border-slate-200 text-slate-500">
+            {!tutor && <th className="py-2 pr-3">TM/HM</th>}
+            <th className="py-2 pr-3">Golpe</th>
+            <th className="py-2 pr-3">Tipo</th>
+            <th className="py-2 pr-3">Categoria</th>
+            <th className="py-2 pr-3">Poder</th>
+            <th className="py-2 pr-3">Efeito</th>
+            {possuidos && <th className="py-2">Você tem</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {itens.map((g) => (
+            <tr key={tutor ? g.chave : g.tm} className="border-b border-slate-100">
+              {!tutor && <td className="py-2 pr-3 font-bold">{rotuloTm(g.tm)}</td>}
+              <td className="py-2 pr-3">{g.nome}</td>
+              <td className="py-2 pr-3">
+                <EtiquetaTipo tipo={g.tipo} />
+              </td>
+              <td className="py-2 pr-3">{CATEGORIAS[g.categoria] ?? g.categoria}</td>
+              <td className="py-2 pr-3">{g.poder ?? '—'}</td>
+              <td className="py-2 pr-3 text-xs text-slate-500">{efeitosDoGolpe(g)}</td>
+              {possuidos && (
+                <td className="py-2 font-bold text-green-700">
+                  {possuidos.includes(tutor ? chaveTutor(g.chave) : g.tm) ? '✓' : ''}
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 export default function AbasPokemon({
   atualId,
   descricao,
@@ -91,6 +136,8 @@ export default function AbasPokemon({
   evolucao,
 }) {
   const [aba, setAba] = useState('descricao')
+  const listaTms = tms.filter((g) => g.tm)
+  const listaTutor = tms.filter((g) => g.tutor)
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
@@ -168,47 +215,17 @@ export default function AbasPokemon({
           ))}
 
         {aba === 'tms' &&
-          (tms.length === 0 ? (
-            <p className="text-slate-600">Nenhuma TM de golpe de dano compatível (Fire Red).</p>
+          (listaTms.length === 0 ? (
+            <p className="text-slate-600">Nenhuma TM/HM compatível (Fire Red).</p>
           ) : (
-            <div className="overflow-x-auto">
-              <p className="mb-2 text-sm text-slate-500">
-                TMs de golpes de dano, vendidas na loja.
-                {tmsPossuidos && ' ✓ = você já comprou.'}
-              </p>
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-slate-200 text-slate-500">
-                    <th className="py-2 pr-3">TM</th>
-                    <th className="py-2 pr-3">Golpe</th>
-                    <th className="py-2 pr-3">Tipo</th>
-                    <th className="py-2 pr-3">Categoria</th>
-                    <th className="py-2 pr-3">Poder</th>
-                    <th className="py-2 pr-3">Efeito</th>
-                    {tmsPossuidos && <th className="py-2">Você tem</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {tms.map((g) => (
-                    <tr key={g.tm} className="border-b border-slate-100">
-                      <td className="py-2 pr-3 font-bold">{rotuloTm(g.tm)}</td>
-                      <td className="py-2 pr-3">{g.nome}</td>
-                      <td className="py-2 pr-3">
-                        <EtiquetaTipo tipo={g.tipo} />
-                      </td>
-                      <td className="py-2 pr-3">{CATEGORIAS[g.categoria] ?? g.categoria}</td>
-                      <td className="py-2 pr-3">{g.poder}</td>
-                      <td className="py-2 pr-3 text-xs text-slate-500">{efeitosDoGolpe(g)}</td>
-                      {tmsPossuidos && (
-                        <td className="py-2 font-bold text-green-700">
-                          {tmsPossuidos.includes(g.tm) ? '✓' : ''}
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <TabelaExtras itens={listaTms} possuidos={tmsPossuidos} tutor={false} />
+          ))}
+
+        {aba === 'tutor' &&
+          (listaTutor.length === 0 ? (
+            <p className="text-slate-600">Nenhum golpe de Move Tutor compatível (Fire Red).</p>
+          ) : (
+            <TabelaExtras itens={listaTutor} possuidos={tmsPossuidos} tutor />
           ))}
 
         {aba === 'stats' && (

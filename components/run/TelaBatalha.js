@@ -3,7 +3,7 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { memo, useCallback, useState } from 'react'
+import { memo, useCallback, useRef, useState } from 'react'
 import {
   desistirRun,
   escolherEvolucao,
@@ -17,10 +17,15 @@ import EtiquetaTipo from '@/components/EtiquetaTipo'
 import { urlSprite } from '@/lib/pokemon'
 import { impasse } from '@/lib/batalha'
 import { efeitosDoGolpe } from '@/lib/golpes'
+import { ROTULO_STATUS } from '@/lib/status'
 
 const CATEGORIAS = { physical: 'Físico', special: 'Especial', status: 'Status' }
 
 const MAX_GOLPES = 4
+
+// Tempo (ms) entre um acerto e outro na animação (é só visual, não é regra do jogo).
+const ATRASO_ACERTO_MS = 800
+const esperar = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 function CartaoNovoGolpe({ pendente, aoEscolher, desabilitado }) {
   const { golpe, atuais } = pendente
@@ -35,7 +40,7 @@ function CartaoNovoGolpe({ pendente, aoEscolher, desabilitado }) {
       </h2>
       <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-blue-900">
         <EtiquetaTipo tipo={golpe.tipo} />
-        {CATEGORIAS[golpe.categoria] ?? golpe.categoria} · Poder {golpe.poder} · nível {golpe.nivel}
+        {CATEGORIAS[golpe.categoria] ?? golpe.categoria} · {golpe.poder != null ? `Poder ${golpe.poder}` : 'Status'} · nível {golpe.nivel}
       </p>
 
       {cheio ? (
@@ -54,7 +59,7 @@ function CartaoNovoGolpe({ pendente, aoEscolher, desabilitado }) {
               >
                 <span>
                   Esquecer <strong>{a.nome}</strong>
-                  <span className="block text-xs text-slate-500">Poder {a.poder}</span>
+                  <span className="block text-xs text-slate-500">{a.poder != null ? `Poder ${a.poder}` : 'Status'}</span>
                 </span>
                 <EtiquetaTipo tipo={a.tipo} />
               </button>
@@ -205,6 +210,16 @@ const PainelCombatente = memo(function PainelCombatente({ combatente, time, ativ
               recarregando
             </span>
           )}
+          {combatente.status && (
+            <span className="rounded-full bg-fuchsia-100 px-2 py-0.5 text-xs font-bold text-fuchsia-800">
+              {ROTULO_STATUS[combatente.status]}
+            </span>
+          )}
+          {combatente.confuso > 0 && (
+            <span className="rounded-full bg-fuchsia-100 px-2 py-0.5 text-xs font-bold text-fuchsia-800">
+              confuso
+            </span>
+          )}
         </div>
         <div className="my-1">
           <BarraHp hp={combatente.hp} hpMax={combatente.hpMax} />
@@ -221,26 +236,51 @@ export default function TelaBatalha({ runId, estadoInicial, runInicial }) {
   const [run, setRun] = useState(runInicial)
   const [isLoading, setIsLoading] = useState(false)
   const [erro, setErro] = useState('')
+  const [vista, setVista] = useState(null) // quadro da animação (null = mostra o estado real)
+  const estadoRef = useRef(estadoInicial)
+  estadoRef.current = estado
 
-  const chamar = useCallback(async (acao) => {
-    setErro('')
-    setIsLoading(true)
-    try {
-      const r = await acao()
-      if (r?.estado) setEstado(r.estado)
-      if (r?.run) setRun(r.run)
-      if (r?.erro) setErro(r.erro)
-      return r
-    } catch {
-      setErro('Falha de conexão ou tempo esgotado. Tente novamente.')
-      return null
-    } finally {
-      setIsLoading(false)
+  // Toca os passos do turno: cada acerto/dano de status atualiza a barra de HP com atraso.
+  const tocarPassos = useCallback(async (antes, depois) => {
+    const quadro = structuredClone(antes)
+    for (const p of depois.passos) {
+      const lista = p.lado === 'j' ? quadro.jogador : quadro.inimigo
+      if (lista[p.idx]) lista[p.idx].hp = p.hp
+      if (p.lado === 'j') quadro.ativoJ = p.idx
+      else quadro.ativoI = p.idx
+      quadro.log = (depois.log ?? []).slice(0, p.logAte)
+      setVista(structuredClone(quadro))
+      await esperar(ATRASO_ACERTO_MS)
     }
   }, [])
 
+  const chamar = useCallback(
+    async (acao, { animar = false } = {}) => {
+      setErro('')
+      setIsLoading(true)
+      try {
+        const antes = estadoRef.current
+        const r = await acao()
+        if (animar && !r?.erro && r?.estado?.animar && r.estado.passos?.length) {
+          await tocarPassos(antes, r.estado)
+        }
+        if (r?.estado) setEstado(r.estado)
+        if (r?.run) setRun(r.run)
+        if (r?.erro) setErro(r.erro)
+        return r
+      } catch {
+        setErro('Falha de conexão ou tempo esgotado. Tente novamente.')
+        return null
+      } finally {
+        setVista(null)
+        setIsLoading(false)
+      }
+    },
+    [tocarPassos]
+  )
+
   const jogar = useCallback(
-    (chave) => chamar(() => executarTurno(runId, estado.versao, chave)),
+    (chave) => chamar(() => executarTurno(runId, estado.versao, chave), { animar: true }),
     [chamar, runId, estado.versao]
   )
 
@@ -262,7 +302,7 @@ export default function TelaBatalha({ runId, estadoInicial, runInicial }) {
   )
 
   const trocar = useCallback(
-    (indice) => chamar(() => trocarPokemon(runId, estado.versao, indice)),
+    (indice) => chamar(() => trocarPokemon(runId, estado.versao, indice), { animar: true }),
     [chamar, runId, estado.versao]
   )
 
@@ -288,8 +328,9 @@ export default function TelaBatalha({ runId, estadoInicial, runInicial }) {
     }
   }
 
-  const jogadorAtivo = estado.jogador[estado.ativoJ]
-  const inimigoAtivo = estado.inimigo[estado.ativoI]
+  const exibido = vista ?? estado
+  const jogadorAtivo = exibido.jogador[exibido.ativoJ]
+  const inimigoAtivo = exibido.inimigo[exibido.ativoI]
   const emImpasse =
     estado.fase === 'luta' &&
     !jogadorAtivo.carga &&
@@ -330,22 +371,22 @@ export default function TelaBatalha({ runId, estadoInicial, runInicial }) {
       <div className="grid gap-3 md:grid-cols-2">
         <PainelCombatente
           combatente={inimigoAtivo}
-          time={estado.inimigo}
-          ativo={estado.ativoI}
+          time={exibido.inimigo}
+          ativo={exibido.ativoI}
           inimigo
         />
         <PainelCombatente
           combatente={jogadorAtivo}
-          time={estado.jogador}
-          ativo={estado.ativoJ}
+          time={exibido.jogador}
+          ativo={exibido.ativoJ}
           inimigo={false}
         />
       </div>
 
       {/* Log do último turno */}
-      {estado.log?.length > 0 && (
+      {exibido.log?.length > 0 && (
         <ul className="rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-700 shadow-sm">
-          {estado.log.map((linha, i) => (
+          {exibido.log.map((linha, i) => (
             <li key={`${estado.versao}-${i}`}>{linha}</li>
           ))}
         </ul>
@@ -398,7 +439,7 @@ export default function TelaBatalha({ runId, estadoInicial, runInicial }) {
                   <span>
                     <span className="block font-bold text-slate-800">{g.nome}</span>
                     <span className="text-xs text-slate-500">
-                      {CATEGORIAS[g.categoria] ?? g.categoria} · Poder {g.poder}
+                      {CATEGORIAS[g.categoria] ?? g.categoria} · {g.poder != null ? `Poder ${g.poder}` : 'Status'}
                       {efeitosDoGolpe(g) && <> · {efeitosDoGolpe(g)}</>}
                     </span>
                   </span>
