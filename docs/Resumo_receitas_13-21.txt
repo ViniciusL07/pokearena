@@ -1,0 +1,57 @@
+Contexto Técnico e Stack do Projeto (Next.js App Router — Receitas 13 a 21)
+Estou desenvolvendo uma aplicação Web utilizando React e Next.js (App Router) em JavaScript (sem TypeScript), seguindo uma progressão arquitetural dividida em 9 etapas (Receitas 13 a 21). Preciso que você me ajude a estruturar e implementar um novo projeto aplicando todos os conceitos, convenções e padrões abaixo.
+
+1. Arquitetura Base, Roteamento e Layouts (Receitas 13, 14 e 15)
+Estrutura de Pastas (app/): Utilizamos o App Router do Next.js. Cada diretório dentro de app/ representa um segmento de URL, e o arquivo page.js (com uma função export default) define a página pública daquela rota.
+
+Layouts Hierárquicos (layout.js):
+
+app/layout.js é o layout raiz obrigatório contendo <html> e <body>, além de elementos globais (como barras de navegação/menus) e exportação de metadata (title, description).
+
+Subdiretórios podem possuir seus próprios layout.js internos (envolvendo {children} sem repetir <html>/<body>) para compartilhar interfaces específicas de seção sem remontar o layout pai.
+
+Navegação Client-Side (<Link>): Toda navegação interna entre páginas deve usar o componente Link de 'next/link' em vez da tag HTML <a>, evitando o recarregamento completo da página e preservando o estado dos layouts.
+
+Componentização e Props: Componentes reutilizáveis são criados como funções exportadas (export function NomeComponente({ prop1, prop2 })) em arquivos auxiliares (ex: componentes.js) ou dentro de page.js, recebendo parâmetros via desestruturação de props e renderizando listas com .map() (sempre definindo a propriedade única key).
+
+2. Server Components e Data Fetching no Servidor (Receita 16)
+Renderização no Servidor por Padrão: No App Router, todo componente sem diretiva explícita é um Server Component.
+
+Requisições Assíncronas (async/await): Páginas de servidor podem ser funções async que fazem requisições HTTP diretas via fetch() a APIs externas (no padrão das receitas, a API OMDb, mas aplicável a qualquer API REST) e transformam a resposta com .json().
+
+Parâmetros de Busca na URL (searchParams): As páginas de servidor recebem { searchParams } como prop (que deve ser aguardada com const { chave = 'valorPadrao' } = await searchParams) para filtrar consultas dinamicamente a partir de query strings na URL (ex: ?titleSearchKey=...&year=...).
+
+3. Formulários e Integração Server-Side (Receita 17)
+Componente <Form> do Next.js: Utilizamos import Form from "next/form" apontando para uma rota de destino (action="/rota").
+
+Submissão via Query String: Os campos (<input>, <select>) possuem atributos name correspondentes às chaves desestruturadas em searchParams na página de destino.
+
+Persistência Visual do Formulário: Ao posicionar o componente de formulário dentro de um layout.js da rota de resultados, o Next.js atualiza apenas o {children} (os resultados) a cada nova pesquisa, mantendo o formulário montado na tela sem recarregá-lo.
+
+4. Client Components, Hooks e Otimização de Renderização (Receita 18)
+Diretiva 'use client': Componentes que exigem interatividade no navegador (eventos como onSubmit, onChange, validação local ou Hooks) declaram "use client" no topo do arquivo.
+
+Gerenciamento de Estado (useState): Utilizado para armazenar listas de resultados, valores controlados de inputs (value + onChange) e estados de carregamento (isLoading para desabilitar botões durante requisições e dar feedback visual ao usuário).
+
+Controle de Re-renderização (memo e useCallback): Para evitar que o componente de formulário seja redesenhado desnecessariamente quando a tabela de resultados atualiza, o componente pai memoriza a função de busca com useCallback e o componente de formulário é envolvido em React.memo.
+
+5. Criação de API Endpoints Próprios (Receita 19)
+Segurança de Credenciais: Chaves de API (apikey), tokens e acessos a bases de dados nunca devem ficar expostos em Client Components.
+
+Route Handlers (route.js): Criamos rotas de API em app/api/<nome-do-recurso>/route.js (nunca no mesmo diretório de um page.js).
+
+Métodos HTTP: Exportamos funções nomeadas conforme o verbo HTTP (export async function GET(request)), lendo parâmetros via request.nextUrl.searchParams.get("chave") e retornando respostas JSON com Response.json(dados). Essas rotas podem atuar tanto como proxy seguro para APIs externas quanto como acesso direto a dados próprios/locais.
+
+6. Server Actions (Receita 20)
+Diretiva 'use server': Criamos arquivos dedicados (ex: app/actions/nomeActions.js) com 'use server' no topo, exportando funções assíncronas (export async function minhaAction(formData)) que rodam exclusivamente no servidor.
+
+Chamada Direta sem fetch Manual: Client Components importam e invocam essas Server Actions diretamente (seja via action={handleAction} no <Form> ou dentro de funções async), passando o FormData ou argumentos e recebendo o objeto de retorno diretamente, eliminando a necessidade de montar URLs HTTP manualmente no front-end.
+
+7. Rotas Dinâmicas, UI Streaming e Geração Estática — SSG (Receita 21)
+Rotas Dinâmicas ([id]): Pastas nomeadas entre colchetes (ex: app/item/[id]/page.js) capturam segmentos variáveis da URL. O valor é extraído no componente via const { id } = await params.
+
+Streaming de Interface (loading.js): Criamos um arquivo loading.js dentro do diretório da rota dinâmica para exibir um estado de carregamento imediato enquanto o page.js busca os dados assíncronos no servidor.
+
+Geração Estática (SSG) com generateStaticParams: Exportamos export async function generateStaticParams() dentro da rota dinâmica retornando um array de objetos { id: ... } para que o Next.js pré-renderize essas páginas em tempo de build (next build / next start).
+
+Otimização de Imagens (<Image>): Imagens externas são exibidas com import Image from 'next/image' (definindo width e height) e configurando os domínios permitidos em images.remotePatterns no arquivo next.config.mjs.

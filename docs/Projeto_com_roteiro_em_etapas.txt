@@ -1,0 +1,85 @@
+# PROJETO: PokéArena (trabalho de Programação Web)
+
+Anexei "Resumo receitas 13-21.txt": convenções do Next.js (App Router, JavaScript) que o projeto DEVE seguir. Leia antes de gerar código. Responda sempre em português do Brasil (interface, rotas e comentários também).
+
+## Requisitos da disciplina
+Usar todos os assuntos das receitas 13 a 21; banco Supabase; API própria (Route Handler) E Server Actions; pelo menos um CRUD completo; autenticação; pelo menos uma página restrita.
+
+## Já pronto (NÃO refazer)
+- Next.js 16 (App Router), JavaScript puro, Tailwind, ESLint, sem src/. Pasta pokearena, repositório no GitHub com commit inicial. Instalados: @supabase/supabase-js e @supabase/ssr.
+- .env.local com NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY. NÃO usar chave secret/service_role; segurança por RLS.
+- Supabase: Email/Senha ativo, "Confirm email" DESATIVADO, Data API ativa.
+- Banco já criado com RLS (usar exatamente estes nomes, não recriar):
+  - profiles(id = auth.users.id, username, money int, synergy_points int, is_admin bool, created_at). Criado por trigger no cadastro (username vem de raw_user_meta_data->>'username' ou do e-mail). Usuário só atualiza username, money e synergy_points; is_admin só via SQL.
+  - teams(id, user_id, name 1-40, created_at).
+  - team_members(id, team_id, owned_pokemon_id -> owned_pokemon, position 1-6, unique(team_id, position), unique(team_id, owned_pokemon_id)).
+  - owned_pokemon(id, user_id, pokemon_id 1-151, nickname, level 1-100, xp, ability text, moves text[] máx 4, created_at). Cada Pokémon do jogador é uma instância; pode haver duplicatas.
+  - pokedex_entries(user_id, pokemon_id, obtained_at; PK composta): espécies já obtidas (conta para "zerar o jogo" = 151). Select liberado a todo logado (ranking).
+  - inventory(user_id, item_key -> items.key, quantity; PK composta).
+  - items(key, name, kind 'ball'|'candy', price, value, sort_order). value = multiplicador de captura (bola) ou % extra de XP (doce). Chaves: ball_normal, ball_great, ball_ultra, ball_master, candy_normal, candy_medium, candy_large.
+  - game_config(key, value numeric, label, group_name): todos os números do jogo (ver lista abaixo).
+  - pokemon_catalog(pokemon_id, rarity 'common'|'rare'|'super_rare'|'legendary', catch_difficulty 'easy'|'medium'|'hard'|'legendary'). Legendários (144,145,146,150,151) já marcados; o resto começa common/easy.
+  - gyms(id 1-9, kind 'gym'|'elite4', name, type, badge_name, synergy_required, trainers jsonb). Ids 1-8 = ginásios (3 treinadores + 1 com "role":"leader"); id 9 = Elite 4 (4 membros + campeão leader). Cada trainer: {name, role?, pokemon:[ids]}. Já vêm preenchidos.
+  - user_badges(user_id, gym_id, obtained_at): insígnias. Select liberado a todo logado.
+  - runs(id, user_id, team_id, kind 'normal'|'gym'|'elite4', gym_id, status 'active'|'capture'|'finished', result 'win'|'loss', npc_index, total_npcs, base_level, candy_key, legendary_event bool, xp_earned, money_earned, defeated jsonb, state jsonb, created_at, finished_at).
+  - battles(id, user_id, team_id, result 'win'|'loss', turns, run_id, npc_index, created_at): log por luta contra NPC.
+  - Funções SQL: public.is_admin(). Config/items/catalog/gyms: leitura para logados, escrita só admin.
+- game_config keys: npcs_per_run=5, npc_level_offset=0, npc_team_size_offset=0, boss_level_bonus=5, boss_xp_multiplier=2, boss_money_multiplier=2, xp_per_enemy_level=12, xp_curve_base=4, xp_curve_exponent=1.6, max_level=100, starter_level=5, evolution_fallback_level=36, money_per_npc_level=20, catch_rate_easy=70, catch_rate_medium=45, catch_rate_hard=20, catch_rate_legendary=5, rare_unlock_captured=10, super_rare_unlock_captured=40, synergy_per_run=1, synergy_max=10, gym_level_offset=3, elite4_level_offset=0, elite4_legendary_bonus=15, legendary_event_chance=25.
+- REGRA: NENHUM desses números pode ficar fixo no código. Sempre ler de game_config/items (helper em lib/config.js, com cache curto) para que eu ajuste pela interface.
+
+## Tema: PokéArena, jogo roguelike com Pokémon da 1ª geração (151)
+Dados dos Pokémon: PokéAPI (https://pokeapi.co/api/v2, sem chave). Dados do jogador e regras: Supabase. Já fiz uma Pokédex em Dart em outra disciplina; este projeto deve ir além (arquitetura, banco, autenticação, jogo).
+
+### Regras do jogo
+1. Início: o jogador escolhe 1 inicial (Bulbasaur 1, Charmander 4 ou Squirtle 7); os outros 2 ficam bloqueados. Cria owned_pokemon (nível starter_level), pokedex_entries e um time "Meu Time". Todos os outros Pokémon começam bloqueados. Quem não escolheu inicial é redirecionado a /iniciar nas páginas do jogo.
+2. Meus Pokémon: ver nível, XP, stats base e total, descrição, habilidades, golpes por nível e em que nível evolui. O jogador escolhe a habilidade (informativa, sem efeito em batalha) e até 4 golpes entre os de DANO aprendidos por level-up até o nível atual (version group red-blue na PokéAPI; apenas golpes com power).
+3. Times: CRUD de times, até 6 Pokémon cada, usando owned_pokemon do jogador.
+4. Run (modo normal): escolhe um time e, opcionalmente, 1 doce do inventário (consumido ao iniciar; aumenta em X% todo o XP da run). Enfrenta npcs_per_run NPCs em sequência; o último é o chefe. Nível dos NPCs = maior nível do time + npc_level_offset; o chefe tem + boss_level_bonus. Tamanho do time do NPC = tamanho do seu time + npc_team_size_offset (mínimo 1). Perder encerra a run, mantendo o XP e o dinheiro dos NPCs já derrotados.
+5. Pool dos NPCs por raridade (pokemon_catalog): common sempre; rare só se pokedex_entries >= rare_unlock_captured; super_rare só se >= super_rare_unlock_captured; legendary só pelo evento lendário.
+6. Recompensas: XP por inimigo derrotado = nível do inimigo x xp_per_enemy_level (chefe x boss_xp_multiplier, + bônus do doce). Todos os Pokémon do time ganham o XP. XP para o próximo nível = xp_curve_base x nível^xp_curve_exponent. Dinheiro por NPC = nível do NPC x money_per_npc_level (chefe x boss_money_multiplier). Evolução automática ao atingir o nível de evolução (PokéAPI evolution-chain; evoluções por pedra/troca usam evolution_fallback_level; se houver mais de uma evolução, o jogador escolhe). A evolução registra a nova espécie em pokedex_entries.
+7. Captura: ao fim da run (vitória ou derrota, status 'capture') aparece a lista dos Pokémon inimigos derrotados. O jogador usa bolas do inventário (cada uso é uma tentativa, o Pokémon não foge). Chance = min(100, taxa pela catch_difficulty do catálogo x value da bola). Capturado = novo owned_pokemon (nível do inimigo) + pokedex_entries. Mostrar a chance antes de tentar, agrupando por fácil/médio/difícil/lendário.
+8. Loja (fora de run): compra bolas e doces com money (preços de items). Estoque no inventory.
+9. Sinergia: se a run for iniciada com time de 6, ao terminar ganha synergy_per_run pontos em profiles.synergy_points (limite synergy_max). É um limiar, não é gasto.
+10. Ginásios (etapa avançada): o ginásio i libera com synergy_points >= gyms.synergy_required. Luta contra os trainers de gyms.trainers em ordem (líder por último), níveis = maior nível do time + gym_level_offset. Vencer o líder dá a insígnia (user_badges). Com as 8, libera a Elite 4 (gym id 9).
+11. Lendários e fim (etapa avançada): com 8 insígnias e sinergia máxima, cada run normal tem legendary_event_chance% de o chefe final trazer um lendário (runs.legendary_event). Pode ser capturado. Se o time na Elite 4 tiver um lendário, os níveis da Elite 4 ganham + elite4_legendary_bonus. Ter os 151 em pokedex_entries mostra a tela de "Jogo zerado".
+12. Batalha (simplificada, sempre a opção mais simples em caso de dúvida): stats = HP floor(2*base*L/100)+L+10; demais floor(2*base*L/100)+5. Ordem por Speed. Dano = ((2*L/5+2)*Power*Atk/Def/50+2) x STAB (1.5) x tipo x aleatório 0.85-1. Tabela de tipos atual (inclui Fairy e Steel, pois a PokéAPI usa tipos modernos) em arquivo estático. Usa Atk/Def para golpes físicos e Sp.Atk/Sp.Def para especiais (damage_class). NPC usa golpe de dano aleatório entre os que aprenderia até seu nível. Sem status, sem precisão/falhas, sem troca no meio (ao desmaiar o Pokémon, entra o próximo). A lógica de cada turno roda em Server Action; o estado da batalha fica no Client Component e também em runs.state (para retomar a run). Cada luta grava uma linha em battles.
+13. Ranking: vitórias em runs, insígnias e espécies obtidas por usuário (profiles + runs + user_badges + pokedex_entries). Histórico das runs do próprio usuário.
+
+### Área admin (/admin, RESTRITA a profiles.is_admin = true, checado no servidor)
+Telas para editar game_config (agrupado por group_name), items (preço e valor), pokemon_catalog (raridade e dificuldade) com botão "Classificar automaticamente" (por soma de stats base, evolução e lendários), gyms (nome, tipo, sinergia, JSON de trainers com validação) e "Ferramentas de teste" (dar dinheiro, definir sinergia, definir nível de um Pokémon, liberar todos ou um Pokémon, dar insígnias, resetar o próprio progresso). Tudo via Server Actions que verificam is_admin.
+
+## Rotas sugeridas
+/ (home), /login, /cadastro, /pokedex (layout.js com Form de busca por nome/tipo; bloqueados aparecem como silhueta para logados), /pokemon/[id] (SSG puro, público, sem cookies), /iniciar, /meus-pokemon e /meus-pokemon/[id] (restrito: nível, habilidade, golpes), /times, /times/[id], /run, /captura/[runId], /loja, /ginasios, /elite-quatro, /ranking, /admin.
+
+## Mapeamento obrigatório com as receitas
+- 13/14/15: layout raiz com navbar (mostra login/logout e dinheiro conforme a sessão), layouts aninhados por seção, Link em toda navegação, componentes reutilizáveis com props e .map() com key.
+- 16: páginas async com fetch à PokéAPI e searchParams (await) para filtros.
+- 17: Form de next/form dentro do layout.js de /pokedex (permanece montado).
+- 18: buscador em Client Component (useState, isLoading, valores controlados) com formulário em React.memo e busca em useCallback; também a tela da batalha.
+- 19: Route Handler em app/api/pokemon/route.js (lista normalizada dos 151 com filtros por query string, fetch com cache), consumido pelo buscador. Nunca route.js junto de page.js.
+- 20: Server Actions em app/actions/ ('use server'): auth, times, run/batalha, captura, loja, admin.
+- 21: /pokemon/[id] com loading.js, generateStaticParams (151) e next/image; images.remotePatterns em next.config.mjs para raw.githubusercontent.com.
+
+## Regras técnicas Supabase + Next 16
+- params e searchParams são Promises (await). Arquivo de sessão: proxy.js na raiz (export function proxy), NÃO middleware.js.
+- Utilitários: lib/supabase/client.js (createBrowserClient), lib/supabase/server.js (createServerClient com cookies de next/headers, async), lib/supabase/proxy.js (updateSession). Usar NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY.
+- Para saber o usuário no servidor, usar supabase.auth.getClaims() (ou getUser()); nunca getSession() para autorizar.
+- Rotas restritas: verificar sessão no servidor e redirect('/login'). Restritas: /iniciar, /meus-pokemon, /times, /run, /captura, /loja, /ginasios, /elite-quatro, /ranking, /admin. /admin também exige is_admin.
+- Páginas que dependem do usuário nunca podem ser estáticas; SSG só em /pokemon/[id].
+- Server Actions de escrita usam revalidatePath quando necessário e validam entrada no servidor (nunca confiar no cliente, p.ex. preço, quantidade, nível).
+
+## Como quero que você trabalhe (economizar tokens)
+Entregue em etapas e espere meu "ok" antes da próxima:
+0. Fundação: utilitários Supabase, proxy.js, lib/config.js, layout raiz + navbar, next.config.mjs, estrutura de pastas.
+1. Autenticação (login/cadastro com username, logout, navbar condicional).
+2. Pokédex: lista com busca/filtro (receitas 16/17).
+3. /pokemon/[id]: abas (descrição, habilidades, golpes por nível, stats e evolução), loading.js, generateStaticParams, Image.
+4. Buscador Client Component + Route Handler (receitas 18/19).
+5. Inicial (/iniciar), Meus Pokémon (habilidade e golpes) e Times (CRUD restrito).
+6. Admin (config, items, catálogo, ferramentas de teste).
+7. Run + batalha + XP/nível/evolução + dinheiro.
+8. Captura + loja. (ao fim desta etapa os requisitos da disciplina já estão cumpridos)
+9. Sinergia, ginásios e insígnias.
+10. Elite 4, evento lendário e tela de jogo zerado.
+11. Ranking, histórico e acabamento (estilo, erros, README curto com limitação de segurança: o jogo grava XP/dinheiro via Server Actions sob RLS).
+Para cada arquivo: caminho completo e código COMPLETO (sem "...resto igual"). Explicação de no máximo 2-3 linhas por arquivo, indicando a receita coberta. JavaScript (.js), sem TypeScript, sem bibliotecas extras além das instaladas (se precisar, avise antes). Se precisar ver algum arquivo meu, peça pelo nome. Ao fim de cada etapa, liste 2-4 itens para eu testar. Visual: Tailwind, limpo, responsivo, tema Pokémon.
