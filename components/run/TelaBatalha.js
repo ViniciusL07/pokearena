@@ -471,21 +471,48 @@ export default function TelaBatalha({ runId, estadoInicial, runInicial }) {
 
       {/* Recompensas (entre lutas ou ao fim com vitória) */}
       {estado.premio && (
-        <div className="rounded-xl border border-green-300 bg-green-50 p-4">
-          <h2 className="text-lg font-extrabold text-green-800">
-            {estado.rotulo
-              ? `${estado.rotulo} derrotado!`
-              : estado.chefe
-                ? 'Chefe derrotado!'
-                : `${estado.npcNome} derrotado!`}
+        <div
+          className={
+            'rounded-xl border p-4 ' +
+            (estado.premio.derrota
+              ? 'border-blue-300 bg-blue-50'
+              : 'border-green-300 bg-green-50')
+          }
+        >
+          <h2
+            className={
+              'text-lg font-extrabold ' +
+              (estado.premio.derrota ? 'text-blue-900' : 'text-green-800')
+            }
+          >
+            {estado.premio.derrota
+              ? 'Experiência da luta'
+              : estado.rotulo
+                ? `${estado.rotulo} derrotado!`
+                : estado.chefe
+                  ? 'Chefe derrotado!'
+                  : `${estado.npcNome} derrotado!`}
           </h2>
-          <p className="text-sm text-green-800">
-            Cada Pokémon do time ganhou <strong>{estado.premio.xp} XP</strong>
-            {estado.premio.bonusDoce > 0 && <> (inclui +{estado.premio.bonusDoce}% do doce)</>} e você
-            recebeu <strong>₽ {estado.premio.dinheiro}</strong>.
+          <p className={'text-sm ' + (estado.premio.derrota ? 'text-blue-900' : 'text-green-800')}>
+            Você derrotou <strong>{estado.premio.inimigos ?? 0}</strong> Pokémon inimigo(s): XP base{' '}
+            <strong>{estado.premio.xp}</strong> (cada Pokémon do time recebe um valor ajustado ao
+            próprio nível)
+            {estado.premio.bonusDoce > 0 && <> com +{estado.premio.bonusDoce}% do doce</>}
+            {estado.premio.dinheiro > 0 && (
+              <>
+                {' '}
+                e você recebeu <strong>₽ {estado.premio.dinheiro}</strong>
+              </>
+            )}
+            .
           </p>
           {estado.premio.eventos.length > 0 && (
-            <ul className="mt-2 list-inside list-disc text-sm text-green-900">
+            <ul
+              className={
+                'mt-2 list-inside list-disc text-sm ' +
+                (estado.premio.derrota ? 'text-blue-900' : 'text-green-900')
+              }
+            >
               {estado.premio.eventos.map((e, i) => (
                 <li key={`${i}-${e}`}>{e}</li>
               ))}
@@ -560,7 +587,7 @@ export default function TelaBatalha({ runId, estadoInicial, runInicial }) {
             {run.result === 'win' ? 'Vitória! Run concluída.' : 'A run terminou.'}
           </h2>
           <p className="mb-3 text-sm text-slate-600">
-            Total: {run.xp_earned} XP por Pokémon e ₽ {run.money_earned}. Pokémon inimigos
+            Total: {run.xp_earned} XP base e ₽ {run.money_earned}. Pokémon inimigos
             derrotados: {run.derrotados}.
           </p>
           {(estado.fimInfo ?? []).length > 0 && (

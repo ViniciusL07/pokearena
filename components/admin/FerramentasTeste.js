@@ -8,6 +8,7 @@ import {
   definirSinergia,
   liberarPokemon,
   resetarProgresso,
+  sincronizarPokedex,
 } from '@/app/actions/admin'
 import MensagemAdmin from '@/components/admin/MensagemAdmin'
 import { nomeBonito } from '@/lib/pokemon'
@@ -183,6 +184,20 @@ export default function FerramentasTeste({
           className={classeBotao}
         >
           {isLoading ? 'Aguarde...' : 'Liberar'}
+        </button>
+      </Bloco>
+
+      <Bloco
+        titulo="Completar a Pokédex pelas evoluções"
+        descricao="Registra as formas anteriores de todos os Pokémon que você tem (ex.: tem Gengar, libera Gastly e Haunter). Não cria Pokémon."
+      >
+        <button
+          type="button"
+          disabled={isLoading}
+          onClick={() => executar(() => sincronizarPokedex(), 'Pokédex completada!')}
+          className={classeBotao}
+        >
+          Completar
         </button>
       </Bloco>
 

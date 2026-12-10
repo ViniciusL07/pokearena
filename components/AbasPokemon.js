@@ -200,7 +200,14 @@ export default function AbasPokemon({
                   {golpes.map((g) => (
                     <tr key={`${g.chave}-${g.nivel}`} className="border-b border-slate-100">
                       <td className="py-2 pr-3 font-bold">{g.nivel <= 1 ? 'Início' : g.nivel}</td>
-                      <td className="py-2 pr-3">{g.nome}</td>
+                      <td className="py-2 pr-3">
+                        {g.nome}
+                        {g.herdadoDe && (
+                          <span className="block text-xs text-slate-400">
+                            herdado de {g.herdadoDe}
+                          </span>
+                        )}
+                      </td>
                       <td className="py-2 pr-3">
                         <EtiquetaTipo tipo={g.tipo} />
                       </td>

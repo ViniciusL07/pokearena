@@ -8,6 +8,7 @@ import { buscarCache, calcularClassificacao, emLotes } from '@/lib/classificacao
 import { golpesPadrao } from '@/lib/golpes'
 import { nomeBonito, TOTAL_POKEMON } from '@/lib/pokemon'
 import { obterPokemonCompleto } from '@/lib/pokemonDetalhe'
+import { registrarNaPokedex } from '@/lib/pokedex'
 
 const API = 'https://pokeapi.co/api/v2'
 const RARIDADES = ['very_common', 'common', 'rare', 'super_rare', 'legendary']
@@ -461,12 +462,28 @@ export async function liberarPokemon(alvo) {
     })
     if (error) return { erro: error.message }
 
-    const { error: erroDex } = await supabase
-      .from('pokedex_entries')
-      .upsert(
-        { user_id: user.id, pokemon_id: id },
-        { onConflict: 'user_id,pokemon_id', ignoreDuplicates: true }
-      )
+    const { error: erroDex } = await registrarNaPokedex(supabase, user.id, [id])
+    if (erroDex) return { erro: erroDex.message }
+  }
+
+  revalidatePath('/', 'layout')
+  return { ok: true }
+}
+
+// Registra as formas anteriores de todos os Pokémon que o admin já tem (não cria Pokémon).
+export async function sincronizarPokedex() {
+  const ctx = await admin()
+  if (!ctx) return NEGADO
+
+  const { data, error } = await ctx.supabase
+    .from('owned_pokemon')
+    .select('pokemon_id')
+    .eq('user_id', ctx.user.id)
+  if (error) return { erro: error.message }
+
+  const ids = [...new Set((data ?? []).map((d) => d.pokemon_id))]
+  if (ids.length > 0) {
+    const { error: erroDex } = await registrarNaPokedex(ctx.supabase, ctx.user.id, ids)
     if (erroDex) return { erro: erroDex.message }
   }
 
@@ -525,6 +542,8 @@ export async function resetarProgresso(confirmacao) {
     () => supabase.from('pokedex_entries').delete().eq('user_id', user.id),
     () => supabase.from('inventory').delete().eq('user_id', user.id),
     () => supabase.from('user_badges').delete().eq('user_id', user.id),
+    () => supabase.from('user_tms').delete().eq('user_id', user.id),
+    () => supabase.from('user_tutors').delete().eq('user_id', user.id),
     () =>
       supabase.from('profiles').update({ money: 0, synergy_points: 0 }).eq('id', user.id),
   ]

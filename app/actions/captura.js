@@ -6,6 +6,7 @@ import { chanceCaptura, taxasDe } from '@/lib/captura'
 import { getConfig } from '@/lib/config'
 import { golpesPadrao } from '@/lib/golpes'
 import { obterPokemonCompleto } from '@/lib/pokemonDetalhe'
+import { registrarNaPokedex } from '@/lib/pokedex'
 
 const SESSAO_EXPIRADA = 'Sessão expirada. Entre novamente.'
 
@@ -149,12 +150,7 @@ export async function tentarCaptura(runId, indice, chaveBola) {
     return { erro: `Erro ao salvar o Pokémon capturado: ${erroIns.message}. A bola foi devolvida.` }
   }
 
-  const { error: erroDex } = await supabase
-    .from('pokedex_entries')
-    .upsert(
-      { user_id: user.id, pokemon_id: dados.id },
-      { onConflict: 'user_id,pokemon_id', ignoreDuplicates: true }
-    )
+  const { error: erroDex } = await registrarNaPokedex(supabase, user.id, [dados.id])
 
   revalidatePath('/meus-pokemon')
   revalidatePath('/times')

@@ -160,7 +160,7 @@ export default function PainelCaptura({
     <div className="flex flex-col gap-5">
       <p className="text-sm text-slate-600">
         {resumo.resultado === 'win' ? 'Run vencida!' : 'A run terminou.'} Você ganhou{' '}
-        <strong>{resumo.xp} XP</strong> por Pokémon e <strong>₽ {resumo.dinheiro}</strong>. Use
+        <strong>{resumo.xp} XP</strong> base e <strong>₽ {resumo.dinheiro}</strong>. Use
         suas bolas nos Pokémon derrotados: cada uso é uma tentativa e eles não fogem.
       </p>
 

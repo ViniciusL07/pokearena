@@ -75,7 +75,7 @@ function CartaoRun({ run, desafio, time }) {
         Time: <strong>{time ?? 'time excluído'}</strong> · {descricaoLutas(run)}
       </p>
       <p className="text-sm text-slate-600">
-        {run.xp_earned} XP por Pokémon · ₽ {Number(run.money_earned).toLocaleString('pt-BR')}
+        {run.xp_earned} XP base · ₽ {Number(run.money_earned).toLocaleString('pt-BR')}
         {run.kind === 'normal' && (
           <>
             {' '}

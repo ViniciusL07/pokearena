@@ -21,6 +21,7 @@ import { eventoLendarioElegivel } from '@/lib/elite'
 import { TOTAL_POKEMON } from '@/lib/pokemon'
 import { golpesDeTmPossuidos, tmsDoJogador } from '@/lib/tms'
 import { statusDe } from '@/lib/status'
+import { registrarNaPokedex } from '@/lib/pokedex'
 
 const MAX_GOLPES = 4
 
@@ -102,6 +103,92 @@ async function registrarLuta(supabase, userId, run, resultado, turnos) {
     npc_index: run.npc_index,
   })
   if (error) console.error('Erro ao registrar a luta:', error.message)
+}
+
+// Fecha um turno ou troca: salva a luta, aplica o XP dos inimigos derrotados e trata vitória/derrota.
+async function concluirTurno(ctx, turno) {
+  const { supabase, user, run } = ctx
+  const sync = { estado: run.state, run: resumoRun(run) }
+
+  const novo = turno.estado
+  novo.versao = run.state.versao + 1
+  const derrotadosTurno = turno.derrotados ?? []
+  novo.xpLuta = [...(novo.xpLuta ?? []), ...derrotadosTurno.map((d) => d.nivel)]
+  const defeated = [
+    ...(run.defeated ?? []),
+    ...derrotadosTurno.map((d) => ({ ...d, capturado: false })),
+  ]
+
+  // Luta continua.
+  if (!turno.resultado) {
+    const salvo = await salvarRun(supabase, user.id, run, { state: novo, defeated })
+    if (salvo.erro) return { erro: salvo.erro, ...sync }
+    if (salvo.conflito) return respostaConflito(supabase, user.id, run.id)
+    return respostaOk(salvo.run)
+  }
+
+  const venceuNpc = turno.resultado === 'vitoria'
+  const ultimo = run.npc_index >= run.total_npcs - 1
+  const fimDaRun = !venceuNpc || ultimo
+
+  // XP dos inimigos derrotados nesta luta (também na derrota); dinheiro só se venceu o NPC.
+  let calc = null
+  if (venceuNpc || novo.xpLuta.length > 0) {
+    try {
+      const cfg = await getConfig()
+      calc = await calcularRecompensas({
+        supabase,
+        userId: user.id,
+        run,
+        estado: novo,
+        cfg,
+        comDinheiro: venceuNpc,
+      })
+    } catch (e) {
+      return { erro: e.message || 'Falha ao calcular as recompensas.', ...sync }
+    }
+  }
+
+  novo.xpLuta = []
+  novo.premio = calc ? calc.premio : null
+  if (calc) {
+    novo.pendentes = calc.pendentes
+    novo.golpesPendentes = calc.golpesPendentes
+  }
+  if (venceuNpc) novo.npcsVencidos = (novo.npcsVencidos ?? 0) + 1
+  novo.fase = fimDaRun ? 'fim' : 'entre'
+
+  let fim = null
+  if (fimDaRun) {
+    fim = await prepararFim(supabase, user.id, run, novo, venceuNpc)
+    novo.fimInfo = fim.info
+  }
+
+  const campos = {
+    state: novo,
+    defeated,
+    xp_earned: run.xp_earned + (calc?.premio.xp ?? 0),
+    money_earned: run.money_earned + (calc?.dinheiro ?? 0),
+  }
+  if (fimDaRun) {
+    campos.status = 'capture'
+    campos.result = venceuNpc ? 'win' : 'loss'
+  }
+
+  const salvo = await salvarRun(supabase, user.id, run, campos)
+  if (salvo.erro) return { erro: salvo.erro, ...sync }
+  if (salvo.conflito) return respostaConflito(supabase, user.id, run.id)
+
+  if (fim) await fim.gravar()
+  const aplicado = calc ? await aplicarRecompensas(supabase, user.id, calc) : {}
+  await registrarLuta(supabase, user.id, run, venceuNpc ? 'win' : 'loss', novo.turno)
+  if (calc) revalidatePath('/meus-pokemon')
+
+  const resposta = respostaOk(salvo.run)
+  if (aplicado.erro) {
+    resposta.erro = `Luta concluída, mas houve erro ao gravar as recompensas: ${aplicado.erro}`
+  }
+  return resposta
 }
 
 /* -------------------------------- Iniciar run -------------------------------- */
@@ -232,7 +319,7 @@ export async function iniciarRun(timeId, chaveDoce) {
 export async function executarTurno(runId, versao, chaveGolpe) {
   const ctx = await carregarRun(runId)
   if (ctx.erro) return ctx
-  const { supabase, user, run } = ctx
+  const { run } = ctx
 
   const bloqueio = validar(run, versao, ['luta'])
   if (bloqueio) return bloqueio
@@ -247,86 +334,7 @@ export async function executarTurno(runId, versao, chaveGolpe) {
   })
   if (turno.erro) return { erro: turno.erro, ...sync }
 
-  const novo = turno.estado
-  novo.versao = run.state.versao + 1
-  const defeated = [
-    ...(run.defeated ?? []),
-    ...turno.derrotados.map((d) => ({ ...d, capturado: false })),
-  ]
-
-  // Luta continua.
-  if (!turno.resultado) {
-    const salvo = await salvarRun(supabase, user.id, run, { state: novo, defeated })
-    if (salvo.erro) return { erro: salvo.erro, ...sync }
-    if (salvo.conflito) return respostaConflito(supabase, user.id, run.id)
-    return respostaOk(salvo.run)
-  }
-
-  // Derrota: a run termina e vai para a captura.
-  if (turno.resultado === 'derrota') {
-    novo.fase = 'fim'
-    novo.premio = null
-    const fim = await prepararFim(supabase, user.id, run, novo, false)
-    novo.fimInfo = fim.info
-    const salvo = await salvarRun(supabase, user.id, run, {
-      state: novo,
-      defeated,
-      status: 'capture',
-      result: 'loss',
-    })
-    if (salvo.erro) return { erro: salvo.erro, ...sync }
-    if (salvo.conflito) return respostaConflito(supabase, user.id, run.id)
-    await fim.gravar()
-    await registrarLuta(supabase, user.id, run, 'loss', novo.turno)
-    return respostaOk(salvo.run)
-  }
-
-  // Vitória sobre o NPC: calcula, salva a run (trava de versão) e só então grava as recompensas.
-  let calc
-  try {
-    const cfg = await getConfig()
-    calc = await calcularRecompensas({ supabase, userId: user.id, run, estado: novo, cfg })
-  } catch (e) {
-    return { erro: e.message || 'Falha ao calcular as recompensas.', ...sync }
-  }
-
-  const ultimo = run.npc_index >= run.total_npcs - 1
-  novo.npcsVencidos = (novo.npcsVencidos ?? 0) + 1
-  novo.premio = calc.premio
-  novo.pendentes = calc.pendentes
-  novo.golpesPendentes = calc.golpesPendentes
-  novo.fase = ultimo ? 'fim' : 'entre'
-  let fim = null
-  if (ultimo) {
-    fim = await prepararFim(supabase, user.id, run, novo, true)
-    novo.fimInfo = fim.info
-  }
-
-  const campos = {
-    state: novo,
-    defeated,
-    xp_earned: run.xp_earned + calc.premio.xp,
-    money_earned: run.money_earned + calc.premio.dinheiro,
-  }
-  if (ultimo) {
-    campos.status = 'capture'
-    campos.result = 'win'
-  }
-
-  const salvo = await salvarRun(supabase, user.id, run, campos)
-  if (salvo.erro) return { erro: salvo.erro, ...sync }
-  if (salvo.conflito) return respostaConflito(supabase, user.id, run.id)
-
-  if (fim) await fim.gravar()
-  const aplicado = await aplicarRecompensas(supabase, user.id, calc)
-  await registrarLuta(supabase, user.id, run, 'win', novo.turno)
-  revalidatePath('/meus-pokemon')
-
-  const resposta = respostaOk(salvo.run)
-  if (aplicado.erro) {
-    resposta.erro = `Luta concluída, mas houve erro ao gravar as recompensas: ${aplicado.erro}`
-  }
-  return resposta
+  return concluirTurno(ctx, turno)
 }
 
 /* ---------------------------------- Troca ---------------------------------- */
@@ -335,7 +343,7 @@ export async function executarTurno(runId, versao, chaveGolpe) {
 export async function trocarPokemon(runId, versao, indice) {
   const ctx = await carregarRun(runId)
   if (ctx.erro) return ctx
-  const { supabase, user, run } = ctx
+  const { run } = ctx
 
   const bloqueio = validar(run, versao, ['luta'])
   if (bloqueio) return bloqueio
@@ -350,32 +358,7 @@ export async function trocarPokemon(runId, versao, indice) {
   })
   if (troca.erro) return { erro: troca.erro, ...sync }
 
-  const novo = troca.estado
-  novo.versao = run.state.versao + 1
-
-  // Luta continua.
-  if (!troca.resultado) {
-    const salvo = await salvarRun(supabase, user.id, run, { state: novo })
-    if (salvo.erro) return { erro: salvo.erro, ...sync }
-    if (salvo.conflito) return respostaConflito(supabase, user.id, run.id)
-    return respostaOk(salvo.run)
-  }
-
-  // Derrota (o último Pokémon vivo caiu ao entrar): a run vai para a captura.
-  novo.fase = 'fim'
-  novo.premio = null
-  const fim = await prepararFim(supabase, user.id, run, novo, false)
-  novo.fimInfo = fim.info
-  const salvo = await salvarRun(supabase, user.id, run, {
-    state: novo,
-    status: 'capture',
-    result: 'loss',
-  })
-  if (salvo.erro) return { erro: salvo.erro, ...sync }
-  if (salvo.conflito) return respostaConflito(supabase, user.id, run.id)
-  await fim.gravar()
-  await registrarLuta(supabase, user.id, run, 'loss', novo.turno)
-  return respostaOk(salvo.run)
+  return concluirTurno(ctx, troca)
 }
 
 /* ------------------------------- Próximo NPC ------------------------------- */
@@ -495,12 +478,7 @@ export async function escolherEvolucao(runId, versao, ownedId, especieId) {
     .eq('user_id', user.id)
   if (error) return { ...respostaOk(salvo.run), erro: `Erro ao evoluir: ${error.message}` }
 
-  await supabase
-    .from('pokedex_entries')
-    .upsert(
-      { user_id: user.id, pokemon_id: dados.id },
-      { onConflict: 'user_id,pokemon_id', ignoreDuplicates: true }
-    )
+  await registrarNaPokedex(supabase, user.id, [dados.id])
 
   revalidatePath('/meus-pokemon')
   return respostaOk(salvo.run)
@@ -613,6 +591,28 @@ export async function desistirRun(runId, versao) {
     premio: null,
     log: ['Você desistiu da run.'],
   }
+
+  let calc = null
+  if ((run.state.xpLuta ?? []).length > 0) {
+    try {
+      const cfg = await getConfig()
+      calc = await calcularRecompensas({
+        supabase,
+        userId: user.id,
+        run,
+        estado: novo,
+        cfg,
+        comDinheiro: false,
+      })
+    } catch (e) {
+      return { erro: e.message || 'Falha ao calcular as recompensas.', ...sync }
+    }
+    novo.premio = calc.premio
+    novo.pendentes = calc.pendentes
+    novo.golpesPendentes = calc.golpesPendentes
+  }
+  novo.xpLuta = []
+
   const fim = await prepararFim(supabase, user.id, run, novo, false)
   novo.fimInfo = fim.info
 
@@ -620,10 +620,18 @@ export async function desistirRun(runId, versao) {
     state: novo,
     status: 'capture',
     result: 'loss',
+    xp_earned: run.xp_earned + (calc?.premio.xp ?? 0),
   })
   if (salvo.erro) return { erro: salvo.erro, ...sync }
   if (salvo.conflito) return respostaConflito(supabase, user.id, run.id)
   await fim.gravar()
+  if (calc) {
+    const aplicado = await aplicarRecompensas(supabase, user.id, calc)
+    if (aplicado.erro) {
+      return { ...respostaOk(salvo.run), erro: `Erro ao gravar o XP: ${aplicado.erro}` }
+    }
+    revalidatePath('/meus-pokemon')
+  }
   return respostaOk(salvo.run)
 }
 
