@@ -15,6 +15,7 @@ do projeto.
 | P5 (Projeto Claude) | Ajustes finais, TMs e efeitos de golpes | Commit 12 |
 | P6 (Projeto Claude) | Acertos animados, HM, Move Tutors e status | Commit 13 |
 | P7 (Projeto Claude) | README, histórico de commits e este registro | Documentação final |
+| P8 (Projeto Claude) | Ajustes finais 2: Pokédex por evolução, reset de TMs/tutores, rede, XP por inimigo e golpes herdados | Commit 14 |
 
 Estratégia: planejar tudo em um documento de requisitos e rodar etapas pequenas (cada uma com
 "ok" do aluno antes da próxima) para economizar tokens e manter o controle do código.
@@ -244,9 +245,7 @@ de cada arquivo, uma explicação curta indicando a receita coberta e 2 a 4 iten
   **1. Gerar o `codigo_atual.txt`** na raiz do projeto, incluindo os arquivos da raiz e usando `cat`
   (sem cortar arquivos):
   ```bash
-  for f in proxy.js next.config.mjs postcss.config.mjs jsconfig.json package.json $(find app components lib -type f | sort); do
-    [ -f "$f" ] && { echo; echo "--- ARQUIVO: $f ---"; cat "$f"; }
-  done > codigo_atual.txt
+  for f in proxy.js next.config.mjs postcss.config.mjs jsconfig.json package.json $(find app components lib -type f ! -regex '.*\.\(png\|jpg\|jpeg\|gif\|webp\|ico\)' | sort); do [ -f "$f" ] && { echo; echo "--- ARQUIVO: $f ---"; cat "$f"; }; done > codigo_atual.txt
   ```
 
   **2. Ignorar no Git.** Acrescentei ao `.gitignore`, para o arquivo não subir ao GitHub:
@@ -346,8 +345,7 @@ de cada arquivo, uma explicação curta indicando a receita coberta e 2 a 4 iten
 ## Projeto Claude: Aba Projeto do Claude (Etapas 8 em diante)
 
 Cada etapa abaixo foi feita em um chat novo dentro do Projeto: **P1** (ajustes da etapa 7 e etapa 8),
-**P2** (etapa 9), **P3** (etapa 10), **P4** (etapa 11), **P5** (commit 12) e **P6** (commit 13).
-O **P7** fez a documentação final.
+**P2** (etapa 9), **P3** (etapa 10), **P4** (etapa 11), **P5** (commit 12), **P6** (commit 13) e **P8** (commit 14). O **P7** fez a documentação final e seus ajustes.
 
 Neste chat o projeto já tinha arquivos anexados (requisitos, resumo das receitas, [notas_do_projeto.md](notas_do_projeto.md),
 [banco_schema.md](banco_schema.md) e `codigo_atual.txt`). Cada pedido seguia este **prompt-base**:
@@ -554,15 +552,64 @@ ajustes finais, TMs, efeitos de golpes e TMs restantes) e o **P6** (commit 13).
       status, precisão e críticos.
   - Dream Eater mudou em relação ao commit 12, onde funcionava como dreno comum.
 
+#### P8: Ajustes finais 2 (Pokédex por evolução, XP por inimigo, golpes herdados) | commit 14
+- **Prompt específico (1ª mensagem):** o prompt-base do Projeto (com a lista de arquivos, incluindo
+  `REGISTRO_PROMPTS_IA.md`, `HISTORICO_COMMITS.md` e `README.md`, e sem o pedido de "confirme em uma
+  linha que você leu...") seguido de:
+  > Nova etapa de ajustes finais depois que eu testei o jogo:
+  > Implementar o sistema de se eu capturei a evolução final liberar na pokedex as anteriores, por exemplo capturar um dragonite libera o dratini e o dragonair na pokedex, para completar a pokedex mais facil, porque se você deixou escapar algum pokemon comum na sua forma inicial no inicio do jogo, não ficar preso ja que ele dificilmente vai aparecer no late game.
+  >
+  > - TMs e move tutors não estão resetando quando eu uso a opção de RESETAR pelo admin, continuam no inventario e na loja da como comprados
+  > - Depois de algum tempo jogando tipo 40 minutos ou 1 hora o jogo ficou muito lento, fui tentar iniciar uma run e deu a mensagem: Erro ao criar a run: TypeError: fetch failed, ai tentei de novo e foi, depois de um tempo voltou ao normal, não sei se foi a internet ou a api, ou outra coisa.
+  > - Aconteceu um bug onde eu tinha um gastly, ele evoluiu pra haunter, depois evoluiu pra gengar e o haunter não ficou liberado na pokedex, mas o gastly e o gengar sim, talvez implementando aquilo de o pokemon da ultima evolução liberar os antecessores da especie dele resolva [...]
+  > - mudar o sistema de XP, do jeito que ta agora eu só ganho xp se derrotar o npc, quero deixar igual os jogos originais onde cada pokemon que você derrota ele ta o xp [...] a diferença de xp entre os niveis, por exemplo um pokemon de level 40 do meu time deve upar de nivel mais lento que um de level 20 no mesmo time [...] e me dizer quais variaveis eu mudo pra dar qual efeito de aceleração ou lentidão nessa parte de upar de nivel.
+- **Resumo da resposta:** a IA entregou, sem biblioteca nova e com 1 SQL novo:
+  - `sql/ajustes_finais.sql` (chave `xp_level_gap_exponent` e novo rótulo de `xp_per_enemy_level`);
+  - `lib/pokedex.js` (`especiesComAnteriores` e `registrarNaPokedex`) aplicado em `tentarCaptura`,
+    `aplicarRecompensas`, `escolherEvolucao` e `liberarPokemon`, mais a action `sincronizarPokedex` e o bloco
+    "Completar a Pokédex pelas evoluções" em `FerramentasTeste`;
+  - `resetarProgresso` passando a apagar `user_tms` e `user_tutors`;
+  - `lib/supabase/fetch.js` (`fetchComTentativas`) e `lib/supabase/server.js` reescrito para usá-lo;
+  - o novo XP por inimigo (`xpPorInimigo` em `lib/jogoRegras.js`, `calcularRecompensas` reescrita, o helper
+    `concluirTurno` e `executarTurno`, `trocarPokemon` e `desistirRun` reescritas em `app/actions/run.js`,
+    `runs.state.xpLuta` e o card "Experiência da luta" em `TelaBatalha`).
+
+  Entregou também uma tabela de variáveis do `/admin/config` (`xp_per_enemy_level`,
+  `xp_level_gap_exponent`, `xp_curve_base`, `xp_curve_exponent`, `boss_xp_multiplier` e o `value` dos doces),
+  4 itens de teste e as notas novas ("Ajustes finais 2").
+- **Problemas e correções pedidas:**
+  - **Haunter não liberado:** a IA não achou a causa pelo código; a solução foi o `registrarNaPokedex`
+    mais a ferramenta de completar a Pokédex (causa não confirmada).
+  - **`fetch failed` e lentidão:** a IA disse que o erro veio do Supabase e não conseguiu confirmar a causa.
+    Entregou as tentativas automáticas e sugeriu testar com `npm run build && npm start`.
+
+  **Pedido 2: golpes herdados das pré-evoluções**
+  > para os ginasios funcionarem eu preciso que os pokemon evoluidos aprendam os golpes das suas pre evoluções se eles ja tiverem nivel para aprender, por exemplo o arcanine e a ninetales são muito fracos porque eles quase não tem golpes, precisaria da pre evolução dele ter atingido niveis superiores sem evoluir para ai sim aprender os golpes, mas como isso não tem como acontecer aqui temos que implementar isso da evolução ficar com os golpes da pre evolução liberados para aprender, faça isso e coloque junto da nota ## Ajustes finais 2 e mande ela atualizada
+
+  **Resposta:** `herdarGolpes` em `lib/pokemonDetalhe.js`, que acrescenta a `dados.golpes` os golpes das
+  pré-evoluções (marcados com `herdadoDe`), e a mostra "herdado de X" em `AbasPokemon`. Nenhuma action
+  precisou mudar, porque tudo lê `dados.golpes`. A IA deixou duas observações: Pokémon com golpes já
+  escolhidos mantêm a escolha, e `/pokemon/[id]` precisa de novo build.
+
+  **Pedido 3: golpes repetidos**
+  > temos um problema agora, por exemplo no gengar ele aprende dream eater no lv 28 herdado e no lv 31 dele mesmo, que ele ja ia aprender, ele tambem aprende shadow ball no lv 36 pelo gastly e no lv 45 por ele mesmo, entre outros golpes e outros pokemon que fazem isso. Garanta que se o pokemon ja aprende esse golpe naturalmente, ele não entre de novo pelo metodo de herdar, se for complicado tirar isso da aba de golpes por nivel, pelo menos garanta que durante a run não apareça uma segunda vez para colocar o dream eater por exemplo, ja que é o mesmo golpe. edite a nota e mande ela atualizada de novo
+
+  **Resposta:** a IA corrigiu a origem: o golpe herdado só entra se o Pokémon **nunca** o aprende por conta
+  própria, em nenhum nível (troca em um trecho de `herdarGolpes`). Com isso a aba e a run deixam de repetir
+  o golpe. Mandou a nota atualizada, com a regra nova.
+- **Observação:** a primeira regra da IA só barrava o herdado "no mesmo nível ou antes", o que não
+  evitava o caso que eu relatei (herdado em nível menor que o próprio). Foi preciso eu perceber jogando
+  e pedir a correção.
+
 ### Documentação final (README + histórico + este registro)
 - **Prompt:** pedido para montar o README com o que o professor exige (requisitos e receitas) e
   descrever instalação, configuração e como jogar; criar este arquivo de registro de prompts
-  (estruturado, para ser preenchido pelos chats anteriores); e reconstruir o histórico dos 14 commits
+  (estruturado, para ser preenchido pelos chats anteriores); e reconstruir o histórico dos 15 commits
   (sem mensagens descritivas) em `docs/HISTORICO_COMMITS.md`, informando a lista de títulos dos commits.
 - **Resultado:** `README.md`, `docs/HISTORICO_COMMITS.md` e este arquivo. A IA informou que
-  reconstruiu os commits 8 a 13 a partir das [notas_do_projeto.md](notas_do_projeto.md) e os commits
+  reconstruiu os commits 8 a 14 a partir das [notas_do_projeto.md](notas_do_projeto.md) e os commits
   0 a 6 a partir do código atual, e que estes últimos precisavam de confirmação. Depois, os chats
-  da época (chat 2 e P1 a P6) confirmaram e completaram cada commit. O P7 revisou os três
+  da época (chat 2 e P1 a P6 e P8) confirmaram e completaram cada commit. O P7 revisou os três
   documentos, corrigiu links e documentou a ordem de execução dos scripts de `sql/`.
 
 ### Scripts SQL gerados pela IA
@@ -570,8 +617,8 @@ ajustes finais, TMs, efeitos de golpes e TMs restantes) e o **P6** (commit 13).
 Todo o SQL do projeto foi gerado pela IA e está salvo em `sql/`:
 - `chat1.sql` (Chat 1), `p1.sql`, `p2.sql` e `p3.sql` foram executados primeiro direto no editor do
   Supabase e salvos depois, a meu pedido.
-- `ranking.sql` (P4), `tms.sql` e `tms_extras.sql` (P5) e `status_hm_tutores.sql` (P6) foram salvos
-  quando os chats os geraram.
+- `ranking.sql` (P4), `tms.sql` e `tms_extras.sql` (P5), `status_hm_tutores.sql` (P6) e 
+  `ajustes_finais.sql` (P8) foram salvos quando os chats os geraram.
 
 A ordem de execução está no README. O estado final do banco está em [banco_schema.md](banco_schema.md).
 
@@ -630,6 +677,12 @@ A ordem de execução está no README. O estado final do banco está em [banco_s
   que eu pedi.
 - **Entrega sem rodar (P6):** a IA avisou que não executou o código do commit 13, então os testes
   foram só meus.
+- **Golpes herdados repetidos (P8):** a primeira regra de herança só impedia o golpe repetido se o
+  Pokémon o aprendesse no mesmo nível ou antes. O Gengar ficou com Dream Eater no nível 28 (herdado) e no 31
+  (próprio). Percebi jogando e a IA trocou a regra para "nunca herdar o que o Pokémon já aprende".
+- **Causas não confirmadas (P8):** a IA não achou a causa do Haunter não liberado nem do `fetch failed`.
+  Em ambos entregou uma mitigação (`registrarNaPokedex` e as tentativas de rede), avisando que não podia
+  confirmar. A entrega também não foi executada pela IA.
 - **Documentação:** o histórico dos commits 0 a 6 foi inicialmente deduzido do código, não lembrado.
   Precisei confirmar com os chats da época.
 - **Meus próprios erros que a IA ajudou a pegar:**

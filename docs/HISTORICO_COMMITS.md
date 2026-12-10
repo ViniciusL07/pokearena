@@ -15,7 +15,8 @@ enviados junto com o commit dela.
 >   - **P4**: etapa 11.
 >   - **P5**: ajustes finais, TMs e efeitos de golpes.
 >   - **P6**: acertos animados, HM, Move Tutors e status.
->   - **P7**: documentação final (README, este histórico e o registro de prompts).
+>   - **P7**: documentação final (README, este histórico e o registro de prompts) e seus ajustes.
+>   - **P8**: ajustes finais 2 (Pokédex por evolução, reset de TMs/tutores, rede, XP por inimigo e golpes herdados).
 
 ## Visão geral
 
@@ -35,6 +36,7 @@ enviados junto com o commit dela.
 | 11 | feat: adiciona ranking, histórico e acabamento final | 11 | 16 | P4 |
 | 12 | feat: adiciona TMs e efeitos aos golpes de dano | extra | 20 | P5 |
 | 13 | feat: adiciona MoveTutors, acertos animados e golpes de status | 12 (notas) | 18/20 | P6 |
+| 14 | feat: adiciona Pokédex por evolução, XP por inimigo derrotado e golpes herdados das pré-evoluções | extra | 20/21 | P8 |
 
 Marco: ao fim do commit 8 os requisitos mínimos da disciplina já estavam cumpridos
 (Supabase, API própria, Server Actions, CRUD, autenticação e página restrita).
@@ -450,6 +452,41 @@ Marco: ao fim do commit 8 os requisitos mínimos da disciplina já estavam cumpr
 
 ---
 
+## Commit 14: Pokédex por evolução, XP por inimigo e golpes herdados
+**Mensagem:** `feat: adiciona Pokédex por evolução, XP por inimigo derrotado e golpes herdados das pré-evoluções`
+**Fonte:** P8 (implementação e ajustes). Aparece como "Ajustes finais 2" nas notas.  
+**Hash:** [54dcb79f45186c3fc9d4300a5665342dd889f86d](https://github.com/ViniciusL07/pokearena/commit/54dcb79f45186c3fc9d4300a5665342dd889f86d)
+
+**O que mudou**
+- **Pokédex libera as formas anteriores:** `lib/pokedex.js` (novo) com `especiesComAnteriores(id)` (linha direta da cadeia evolutiva da PokéAPI até o Pokémon, só espécies 1-151, com cache em memória) e `registrarNaPokedex(supabase, userId, ids)`, que registra o Pokémon e os antecessores com `upsert`. Passou a ser usado em `tentarCaptura`, `aplicarRecompensas` (`lib/runs.js`), `escolherEvolucao` e `liberarPokemon` (uma espécie). Nova Server Action `sincronizarPokedex()` e o bloco "Completar a Pokédex pelas evoluções" em `FerramentasTeste`, para consertar contas já existentes (não cria Pokémon).
+- **Reset completo:** `resetarProgresso` passou a apagar também `user_tms` e `user_tutors`.
+- **Tentativas de rede:** `lib/supabase/fetch.js` (novo, `fetchComTentativas`) usado em `lib/supabase/server.js`. Repete até 2 vezes (300 ms e 900 ms) só falhas em que a requisição nem saiu (`ENOTFOUND`, `EAI_AGAIN`, `ECONNREFUSED`, `ETIMEDOUT`, `UND_ERR_CONNECT_TIMEOUT`). `ECONNRESET` só é repetido em GET/HEAD, para nunca duplicar uma run ou uma compra.
+- **XP por inimigo derrotado (estilo jogos originais):**
+  - `runs.state.xpLuta` guarda os níveis dos inimigos derrotados e o XP é aplicado **ao fim da luta** (vitória, derrota ou desistência). Perder depois de derrotar parte do time inimigo agora rende XP.
+  - `lib/jogoRegras.js` ganhou `xpPorInimigo(nivelInimigo, nivelPokemon, cfg, chefe)` = nível do inimigo × `xp_per_enemy_level` × (`boss_xp_multiplier` se chefe) × ((2N+10)/(N+Np+10))^`xp_level_gap_exponent`. Quem tem nível menor ganha mais e quem tem nível maior ganha menos. Com expoente 0, todos ganham igual.
+  - `calcularRecompensas` (`lib/runs.js`) calcula o ganho **de cada membro** e `aplicarXp` recebe esse valor. O doce soma o bônus em % no total. O dinheiro continua só por NPC vencido.
+  - `app/actions/run.js` ganhou o helper `concluirTurno`, usado por `executarTurno` e `trocarPokemon`. `desistirRun` também aplica o XP dos inimigos já derrotados na luta atual.
+  - `TelaBatalha` mostra o card azul "Experiência da luta" na derrota, e o texto passou a dizer "XP base".
+- **Golpes herdados das pré-evoluções:** `herdarGolpes` em `lib/pokemonDetalhe.js` junta em `dados.golpes` os golpes por nível (Fire Red) de todas as pré-evoluções, marcados com `herdadoDe`. Como jogador, NPCs, ginásios, Elite 4, `golpesPadrao`, `golpesMaisFortes` e `aplicarXp` leem `dados.golpes`, nenhuma action precisou mudar. `AbasPokemon` mostra "herdado de X".
+
+**Decisões**
+- Um golpe herdado só entra se o Pokémon **não o aprende por conta própria em nenhum nível**. Entre os herdados fica o de menor nível.
+- O XP novo ficou configurável por `xp_level_gap_exponent` (padrão 2,5; 0 desliga) e o rótulo de `xp_per_enemy_level` passou a "por Pokémon inimigo".
+- O XP é aplicado no fim da luta (e não a cada inimigo) para reaproveitar o fluxo de evolução e de golpes pendentes entre as lutas.
+- A busca das cadeias evolutivas usa o `buscarCache` que já existia, sem biblioteca nova.
+- O SQL desta etapa está em `sql/ajustes_finais.sql`.
+
+**Problemas encontrados**
+- *Haunter não liberado (Gastly → Haunter → Gengar):* a IA não achou a causa só pelo código, porque `aplicarXp` já empilhava as duas evoluções. A causa **não foi confirmada**. O `registrarNaPokedex` torna a causa irrelevante (registrar o Gengar registra os antecessores) e `sincronizarPokedex` conserta contas antigas.
+- *`TypeError: fetch failed` e lentidão após 40 min a 1 h de jogo:* o erro veio do `insert` da run no Supabase, não da PokéAPI. A causa (internet, DNS, Supabase ou modo `dev`) **não foi confirmada**. A IA entregou as tentativas automáticas e a sugestão de olhar o `cause.code` no terminal e testar com `npm run build && npm start`. O resultado dos testes não foi registrado neste chat.
+- *Golpes herdados repetidos (primeira versão):* a regra inicial só barrava o herdado se o Pokémon o aprendesse no mesmo nível ou antes. Por isso o Gengar mostrava Dream Eater no nível 28 (herdado) e no 31 (próprio), e Shadow Ball no 36 e no 45. Percebi jogando e pedi a correção. A IA trocou a regra para "nunca herdar o que o Pokémon aprende por conta própria".
+- *Bug antigo corrigido de passagem:* segundo a IA, se um inimigo se autodestruísse durante a troca de Pokémon, a vitória era tratada como derrota. O `concluirTurno` unificou o tratamento.
+- A entrega foi escrita **sem rodar o código**; os testes foram só meus.
+- *Pendência:* a IA recomendou reduzir `xp_per_enemy_level` (de 12 para cerca de 3 a 4) por causa da nova regra por inimigo. O ajuste fica por conta do admin e não foi registrado.
+- `/pokemon/[id]` é SSG, então a marcação "herdado de" só aparece depois de gerar o build de novo (`next build`).
+
+---
+
 ## Scripts SQL
 
 Todos os scripts estão na pasta `sql/`. Os quatro primeiros foram executados direto no editor do
@@ -466,6 +503,7 @@ os chats os geraram. A ordem de execução é a da tabela.
 | 6 | `sql/tms.sql` | 12 (P5) | `tm_catalog` e `user_tms` |
 | 7 | `sql/tms_extras.sql` | 12 (P5) | TM01, TM15, TM22 e TM28 |
 | 8 | `sql/status_hm_tutores.sql` | 13 (P6) | Chaves `status_*`, HMs, Toxic, `tutor_catalog` e `user_tutors` |
+| 9 | `sql/ajustes_finais.sql` | 14 (P8) | Chave `xp_level_gap_exponent` e novo rótulo de `xp_per_enemy_level` |
 
 O estado final do banco (colunas e policies RLS) está em [banco_schema.md](banco_schema.md).
 Triggers e constraints CHECK não aparecem nele; estão nos scripts acima.

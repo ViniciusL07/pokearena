@@ -82,11 +82,12 @@ Use apenas a chave **publishable**. O projeto **não usa** `service_role`; a seg
    6. `sql/tms.sql`: TMs.
    7. `sql/tms_extras.sql`: TMs extras (Focus Punch, Hyper Beam, Solar Beam, Dig).
    8. `sql/status_hm_tutores.sql`: chaves de status, HMs e Move Tutors.
+   9. `sql/ajustes_finais.sql`: chave `xp_level_gap_exponent` (diferença de nível no XP). vem do chat P8
 4. Tabelas usadas: `profiles`, `teams`, `team_members`, `owned_pokemon`, `pokedex_entries`,
    `inventory`, `items`, `game_config`, `pokemon_catalog`, `gyms`, `user_badges`, `runs`,
    `battles`, `tm_catalog`, `user_tms`, `tutor_catalog`, `user_tutors` e a view `ranking_jogadores`.
 
-> **Sobre os scripts:** `chat1`, `p1`, `p2` e `p3` são os nomes dos chats da IA que geraram cada
+> **Sobre os scripts:** `chat1`, `p1`, `p2`, `p3` e `p8` são os nomes dos chats da IA que geraram cada
 > script (ver [docs/REGISTRO_PROMPTS_IA.md](docs/REGISTRO_PROMPTS_IA.md)). Eles foram executados
 > primeiro direto no editor do Supabase e só depois salvos na pasta, então a ordem acima é a
 > cronológica do desenvolvimento. O estado final de colunas e policies RLS está em
@@ -161,7 +162,7 @@ status etc.) vêm das tabelas `game_config` e `items`, editáveis em `/admin` (c
 ### Área admin (`/admin`)
 Configurações, itens, catálogo (raridade e dificuldade, com classificação automática), preços de
 TMs e tutores, ginásios (JSON de treinadores com validação) e **Ferramentas de teste**
-(dar dinheiro, definir sinergia/nível, liberar Pokémon, dar insígnias, resetar progresso).
+(dar dinheiro, definir sinergia/nível, liberar Pokémon, completar a Pokédex pelas evoluções, dar insígnias, resetar progresso, que também apaga TMs e tutores).
 Todas as ações verificam `is_admin` no servidor.
 
 ---
@@ -171,7 +172,7 @@ Todas as ações verificam `is_admin` no servidor.
 app/         rotas (App Router), actions/ (Server Actions), api/ (Route Handler)
 components/  componentes de interface (admin/, run/, loja/, captura/, ginasios/, elite/)
 lib/         regras do jogo, batalha, configuração, integração PokéAPI e utilitários Supabase
-sql/         scripts do banco (chat1, p1, p2, p3, ranking, tms, tms_extras, status_hm_tutores)
+sql/         scripts do banco (chat1, p1, p2, p3, ranking, tms, tms_extras, status_hm_tutores, ajustes_finais)
 docs/        histórico de commits, registro de prompts, esquema do banco, notas e roteiro do projeto
 proxy.js     renovação da sessão Supabase (Next 16, substitui middleware.js)
 ```

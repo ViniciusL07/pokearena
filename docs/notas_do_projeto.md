@@ -134,5 +134,15 @@ Tailwind v4 via @tailwindcss/postcss (postcss.config.mjs). Next 16: proxy.js, pa
 - Commits 0 a 7 foram deduzidos do código e depois confirmados/completados pelos chats da época (chat 2 e P1); 8 a 13 vêm das notas e dos chats P1 a P6. Ajustes pós-etapa entram no commit da própria etapa; o commit 13 aparece como "Etapa 12" nestas notas.
 - Convenção do registro de prompts: não colar chaves nem .env.local; "não registrado" quando não houver como recuperar.
 
+## Ajustes finais 2 (Pokédex por evolução, reset, rede, XP por inimigo, golpes herdados)
+- SQL sql/ajustes_finais.sql: game_config.xp_level_gap_exponent (2.5; 0 = todos ganham igual); label de xp_per_enemy_level agora é "por Pokémon inimigo".
+- lib/pokedex.js: especiesComAnteriores(id) (cadeia da PokéAPI, só 1-151, cache em memória) e registrarNaPokedex(supabase, userId, ids) registra o Pokémon + antecessores. Usado em tentarCaptura, aplicarRecompensas, escolherEvolucao e liberarPokemon (uma espécie). Admin: sincronizarPokedex() completa a Pokédex pelos Pokémon que o admin já tem.
+- resetarProgresso agora também apaga user_tms e user_tutors.
+- lib/supabase/fetch.js: fetchComTentativas (2 retentativas só para falhas de conexão; ECONNRESET só em GET/HEAD) usado em lib/supabase/server.js. Causa do "fetch failed" não confirmada (erro veio do insert no Supabase).
+- XP por inimigo derrotado: runs.state.xpLuta = [níveis] acumulado durante a luta, aplicado ao fim (vitória, derrota ou desistência) por concluirTurno() em actions/run.js (usada por executarTurno e trocarPokemon; resolve também vitória por autodestruição na troca). xpLuta é zerado em montarLuta/montarLutaTreinador e após aplicar. Runs antigas: xpLuta ausente = [].
+- lib/jogoRegras.js xpPorInimigo(nivelInimigo, nivelPokemon, cfg, chefe) = nível_inimigo * xp_per_enemy_level * (chefe? boss_xp_multiplier) * ((2N+10)/(N+Np+10))^xp_level_gap_exponent. Doce soma % no total. Cada membro tem o próprio ganho (aplicarXp recebe o ganho por linha).
+- premio: { xp (base), dinheiro, inimigos, derrota, ... }. Na derrota premio.derrota = true e dinheiro 0 (só XP); money_earned só soma ao vencer NPC.
+- Golpes herdados: lib/pokemonDetalhe.js herdarGolpes(proprios, evolucao, id) junta em dados.golpes os golpes por nível (Fire Red) de todas as pré-evoluções (idsAnteriores na árvore, só 1-151), marcados com herdadoDe (nome da forma). REGRA: um golpe herdado só entra se o Pokémon NÃO o aprende por conta própria em nenhum nível (ex.: Gengar fica só com o Dream Eater do nível 31 e o Shadow Ball do 45, sem as versões do Gastly); entre herdados fica o de menor nível. Como tudo lê dados.golpes, vale para jogador, NPCs, ginásios, Elite 4, golpesPadrao, golpesMaisFortes e aplicarXp, sem mudar as actions, e o mesmo golpe nunca aparece duas vezes na aba nem como golpe novo na run. Falha na busca devolve só os golpes próprios. AbasPokemon mostra "herdado de X". /pokemon/[id] é SSG: precisa de novo build para aparecer.
+
 ## Pendências conhecidas
 
